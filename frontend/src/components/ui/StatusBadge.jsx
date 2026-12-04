@@ -1,0 +1,45 @@
+import { jsx as _jsx } from "react/jsx-runtime";
+const toneMap = {
+    active: 'ok',
+    paid: 'ok',
+    delivered: 'ok',
+    completed: 'ok',
+    resolved: 'ok',
+    closed: 'ok',
+    healthy: 'ok',
+    in_stock: 'ok',
+    confirmed: 'info',
+    sent: 'info',
+    assigned: 'info',
+    scheduled: 'info',
+    installed: 'info',
+    in_service: 'info',
+    picking: 'warn',
+    partial: 'warn',
+    low_stock: 'warn',
+    warning: 'warn',
+    prospect: 'warn',
+    on_hold: 'warn',
+    en_route: 'warn',
+    draft: 'neutral',
+    inactive: 'neutral',
+    spare: 'neutral',
+    expired: 'neutral',
+    open: 'accent',
+    in_progress: 'accent',
+    on_site: 'accent',
+    overdue: 'danger',
+    critical: 'danger',
+    out_of_stock: 'danger',
+    cancelled: 'danger',
+    void: 'danger',
+    under_repair: 'danger',
+    high: 'warn',
+    medium: 'info',
+    low: 'neutral',
+};
+export function StatusBadge({ value }) {
+    const tone = toneMap[value] ?? 'neutral';
+    const label = value.replaceAll('_', ' ');
+    return _jsx("span", { className: `badge ${tone}`, children: label });
+}
