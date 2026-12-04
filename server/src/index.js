@@ -1,0 +1,51 @@
+import express from 'express'
+import cors from 'cors'
+import dotenv from 'dotenv'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { ping } from './db.js'
+import { router } from './routes.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+dotenv.config({ path: path.resolve(__dirname, '../../.env') })
+
+const app = express()
+const port = Number(process.env.API_PORT || 4000)
+
+app.use(cors())
+app.use(express.json())
+
+app.get('/', (_req, res) => {
+  res.json({ name: 'ForgeERP API', database: 'mysql' })
+})
+
+app.use('/api', router)
+
+app.use((err, _req, res, _next) => {
+  console.error(err)
+  res.status(500).json({
+    error: err.message || 'Internal server error',
+    code: err.code,
+  })
+})
+
+async function start() {
+  try {
+    const info = await ping()
+    console.log(
+      `MySQL connected → ${info.user}@${info.host}:${info.port}/${info.database}`,
+    )
+  } catch (err) {
+    console.error('Unable to connect to MySQL:', err.message)
+    console.error(
+      'Check .env (MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD) and run: npm run db:init --prefix server',
+    )
+    process.exit(1)
+  }
+
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`ForgeERP API listening on http://127.0.0.1:${port}`)
+  })
+}
+
+start()
