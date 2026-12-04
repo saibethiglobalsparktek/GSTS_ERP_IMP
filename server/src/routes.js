@@ -1076,58 +1076,65 @@ router.post(
   asyncHandler(async (req, res) => {
     const body = req.body ?? {}
     const id = uuid()
-    const countRows = await query(
-      `SELECT COUNT(*) AS c FROM field_service_work_orders WHERE org_id = :org`,
-      { org: ORG_ID },
-    )
-    const workOrderNo = body.workOrderNo || `WO-${4400 + Number(countRows[0].c) + 1}`
+    const workOrder = await inTransaction(async (connection) => {
+      // Serialize generated work-order numbers for this organization.
+      await connection.execute('SELECT id FROM organizations WHERE id=:org FOR UPDATE', { org: ORG_ID })
+      const [numberRows] = await connection.execute(
+        `SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_no, 4) AS UNSIGNED)), 4400) + 1 AS next_number
+         FROM field_service_work_orders
+         WHERE org_id = :org AND work_order_no REGEXP '^WO-[0-9]+$'`,
+        { org: ORG_ID },
+      )
+      const workOrderNo = body.workOrderNo || `WO-${Number(numberRows[0].next_number)}`
 
-    const requests = await query(
-      `SELECT sr.*, c.name AS customer_name
-       FROM service_requests sr
-       JOIN customers c ON c.id = sr.customer_id
-       WHERE sr.request_no = :requestNo
-       LIMIT 1`,
-      { requestNo: body.requestNo },
-    )
-    const request = requests[0]
-    if (!request) {
-      res.status(400).json({ error: 'Service request not found' })
-      return
-    }
+      const [requests] = await connection.execute(
+        `SELECT sr.*, c.name AS customer_name
+         FROM service_requests sr
+         JOIN customers c ON c.id = sr.customer_id
+         WHERE sr.request_no = :requestNo
+         LIMIT 1`,
+        { requestNo: body.requestNo },
+      )
+      const request = requests[0]
+      if (!request) throw Object.assign(new Error('Service request not found'), { status: 400 })
 
-    const techs = await query(
-      `SELECT * FROM field_technicians WHERE full_name = :name LIMIT 1`,
-      { name: body.technician || '' },
-    )
-    const tech = techs[0]
+      const [techs] = await connection.execute(
+        'SELECT * FROM field_technicians WHERE full_name = :name LIMIT 1',
+        { name: body.technician || '' },
+      )
+      const tech = techs[0]
 
-    await query(
-      `INSERT INTO field_service_work_orders
-       (id, org_id, work_order_no, service_request_id, request_no, technician_id, technician_name,
-        customer_name, status, priority, scheduled_start, scheduled_end, site_name)
-       VALUES
-       (:id, :org, :workOrderNo, :serviceRequestId, :requestNo, :technicianId, :technicianName,
-        :customerName, 'scheduled', :priority, :scheduledStart, :scheduledEnd, :site)`,
-      {
-        id,
-        org: ORG_ID,
-        workOrderNo,
-        serviceRequestId: request.id,
-        requestNo: request.request_no,
-        technicianId: tech?.id ?? null,
-        technicianName: body.technician || tech?.full_name || 'Unassigned',
-        customerName: request.customer_name,
-        priority: request.priority || 'medium',
-        scheduledStart: (body.scheduledStart || '').replace('T', ' '),
-        scheduledEnd: (body.scheduledEnd || '').replace('T', ' '),
-        site: body.site || 'Customer site',
-      },
-    )
+      await connection.execute(
+        `INSERT INTO field_service_work_orders
+         (id, org_id, work_order_no, service_request_id, request_no, technician_id, technician_name,
+          customer_name, status, priority, scheduled_start, scheduled_end, site_name)
+         VALUES
+         (:id, :org, :workOrderNo, :serviceRequestId, :requestNo, :technicianId, :technicianName,
+          :customerName, 'scheduled', :priority, :scheduledStart, :scheduledEnd, :site)`,
+        {
+          id,
+          org: ORG_ID,
+          workOrderNo,
+          serviceRequestId: request.id,
+          requestNo: request.request_no,
+          technicianId: tech?.id ?? null,
+          technicianName: body.technician || tech?.full_name || 'Unassigned',
+          customerName: request.customer_name,
+          priority: request.priority || 'medium',
+          scheduledStart: (body.scheduledStart || '').replace('T', ' '),
+          scheduledEnd: (body.scheduledEnd || '').replace('T', ' '),
+          site: body.site || 'Customer site',
+        },
+      )
 
-    const rows = await query(`SELECT * FROM field_service_work_orders WHERE id = :id`, { id })
-    await query("UPDATE service_requests SET status='assigned' WHERE id=:id AND status IN ('open','assigned')", { id: request.id })
-    res.status(201).json(mapWorkOrder(rows[0]))
+      const [rows] = await connection.execute('SELECT * FROM field_service_work_orders WHERE id=:id', { id })
+      await connection.execute(
+        "UPDATE service_requests SET status='assigned' WHERE id=:id AND status IN ('open','assigned')",
+        { id: request.id },
+      )
+      return mapWorkOrder(rows[0])
+    })
+    res.status(201).json(workOrder)
   }),
 )
 

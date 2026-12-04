@@ -565,6 +565,45 @@ table.data td.mono,
   gap: 0.85rem;
 }
 
+.schedule-work-order-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.schedule-intro {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.schedule-error {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #f3c7c3;
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.schedule-work-order-form .form-grid {
+  gap: 1rem 0.9rem;
+}
+
+.schedule-work-order-form .form-row label {
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.schedule-work-order-form .form-row input,
+.schedule-work-order-form .form-row select {
+  min-height: 44px;
+}
+
+.schedule-full {
+  grid-column: 1 / -1;
+}
+
 .timeline {
   display: grid;
   gap: 0.75rem;

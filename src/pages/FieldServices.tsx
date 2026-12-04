@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -21,6 +21,8 @@ export function FieldServices() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
   const [partOrder, setPartOrder] = useState<FieldWorkOrder | null>(null)
   const [partForm, setPartForm] = useState({ productId: '', quantity: '1' })
   const [form, setForm] = useState({
@@ -31,33 +33,27 @@ export function FieldServices() {
     scheduledEnd: dateTimeInputValue(0, 12),
   })
 
+  async function load() {
+    const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
+      api.getWorkOrders(),
+      api.getServiceRequests(),
+      api.getTechnicians(),
+      api.getProducts(),
+    ])
+    setRows(workOrders)
+    setRequests(serviceRequests)
+    setProducts(productRows.filter((product) => product.productType !== 'service'))
+    setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
+    setTechnicians(techRows.map((technician) => technician.name))
+    setForm((current) => ({
+      ...current,
+      technician: current.technician || techRows[0]?.name || '',
+      requestNo: current.requestNo || serviceRequests[0]?.requestNo || '',
+    }))
+  }
+
   useEffect(() => {
-    ;(async () => {
-      try {
-        const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
-          api.getWorkOrders(),
-          api.getServiceRequests(),
-          api.getTechnicians(),
-          api.getProducts(),
-        ])
-        setRows(workOrders)
-        setRequests(serviceRequests)
-        setProducts(productRows.filter((product) => product.productType !== 'service'))
-        setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
-        if (techRows.length) {
-          setTechnicians(techRows.map((t) => t.name))
-          setForm((f) => ({
-            ...f,
-            technician: techRows[0].name,
-            requestNo: serviceRequests[0]?.requestNo ?? '',
-          }))
-        } else {
-          setForm((f) => ({ ...f, requestNo: serviceRequests[0]?.requestNo ?? '' }))
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load field services')
-      }
-    })()
+    void load().catch((err) => setError(err instanceof Error ? err.message : 'Failed to load field services'))
   }, [])
 
   const filtered = useMemo(() => {
@@ -84,7 +80,15 @@ export function FieldServices() {
     }
   }
 
-  async function createWorkOrder() {
+  async function createWorkOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setScheduleError(null)
+    if (new Date(form.scheduledEnd) <= new Date(form.scheduledStart)) {
+      setScheduleError('The end time must be after the start time.')
+      return
+    }
+
+    setScheduling(true)
     try {
       const created = await api.createWorkOrder({
         requestNo: form.requestNo,
@@ -97,7 +101,9 @@ export function FieldServices() {
       setRequests((current) => current.map((request) => request.requestNo === created.requestNo ? { ...request, status: 'assigned' } : request))
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to schedule work order')
+      setScheduleError(err instanceof Error ? err.message : 'Failed to schedule work order')
+    } finally {
+      setScheduling(false)
     }
   }
 
@@ -116,7 +122,7 @@ export function FieldServices() {
         title="Field services"
         subtitle="Dispatch and work orders backed by MySQL."
         actions={canDispatch ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setScheduleError(null); setOpen(true) }}>
             <Plus size={16} />
             Schedule work order
           </button>
@@ -259,64 +265,91 @@ export function FieldServices() {
       {canDispatch && <Modal
         title="Schedule work order"
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!scheduling) setOpen(false) }}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={scheduling}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createWorkOrder()}>
-              Schedule
+            <button
+              className="btn btn-primary"
+              type="submit"
+              form="schedule-work-order"
+              disabled={scheduling || requests.length === 0 || technicians.length === 0}
+            >
+              {scheduling ? 'Scheduling…' : 'Schedule work order'}
             </button>
           </>
         }
       >
-        <div className="form-grid">
-          <div className="form-row">
-            <label>Service request</label>
-            <select
-              value={form.requestNo}
-              onChange={(e) => setForm({ ...form, requestNo: e.target.value })}
-            >
-              {requests.map((r) => (
-                <option key={r.id} value={r.requestNo}>
-                  {r.requestNo} — {r.subject}
-                </option>
-              ))}
-            </select>
+        <form id="schedule-work-order" className="schedule-work-order-form" onSubmit={(event) => void createWorkOrder(event)}>
+          <p className="schedule-intro">Assign a service request, technician, and visit window. The work order number is generated automatically.</p>
+          {scheduleError && <p className="schedule-error" role="alert">{scheduleError}</p>}
+          {requests.length === 0 && <p className="schedule-error" role="status">There are no service requests available to schedule.</p>}
+          {technicians.length === 0 && <p className="schedule-error" role="status">There are no technicians available to assign.</p>}
+          <div className="form-grid">
+            <div className="form-row schedule-full">
+              <label htmlFor="schedule-request">Service request</label>
+              <select
+                id="schedule-request"
+                required
+                value={form.requestNo}
+                onChange={(event) => setForm((current) => ({ ...current, requestNo: event.target.value }))}
+              >
+                <option value="" disabled>Select a service request</option>
+                {requests.map((request) => (
+                  <option key={request.id} value={request.requestNo}>
+                    {request.requestNo} — {request.subject}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-technician">Technician</label>
+              <select
+                id="schedule-technician"
+                required
+                value={form.technician}
+                onChange={(event) => setForm((current) => ({ ...current, technician: event.target.value }))}
+              >
+                <option value="" disabled>Select a technician</option>
+                {technicians.map((technician) => <option key={technician}>{technician}</option>)}
+              </select>
+            </div>
+            <div className="form-row schedule-full">
+              <label htmlFor="schedule-site">Service site</label>
+              <input
+                id="schedule-site"
+                required
+                maxLength={150}
+                placeholder="Enter the customer site or location"
+                value={form.site}
+                onChange={(event) => setForm((current) => ({ ...current, site: event.target.value }))}
+              />
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-start">Start time</label>
+              <input
+                id="schedule-start"
+                type="datetime-local"
+                required
+                value={form.scheduledStart}
+                onChange={(event) => setForm((current) => ({ ...current, scheduledStart: event.target.value }))}
+              />
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-end">End time</label>
+              <input
+                id="schedule-end"
+                type="datetime-local"
+                required
+                min={form.scheduledStart}
+                value={form.scheduledEnd}
+                onChange={(event) => setForm((current) => ({ ...current, scheduledEnd: event.target.value }))}
+              />
+            </div>
           </div>
-          <div className="form-row">
-            <label>Technician</label>
-            <select
-              value={form.technician}
-              onChange={(e) => setForm({ ...form, technician: e.target.value })}
-            >
-              {technicians.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <div className="form-row">
-            <label>Site</label>
-            <input value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <label>Start</label>
-            <input
-              type="datetime-local"
-              value={form.scheduledStart}
-              onChange={(e) => setForm({ ...form, scheduledStart: e.target.value })}
-            />
-          </div>
-          <div className="form-row">
-            <label>End</label>
-            <input
-              type="datetime-local"
-              value={form.scheduledEnd}
-              onChange={(e) => setForm({ ...form, scheduledEnd: e.target.value })}
-            />
-          </div>
-        </div>
+        </form>
       </Modal>}
       <Modal title={`Record part usage${partOrder ? ` · ${partOrder.workOrderNo}` : ''}`} open={Boolean(partOrder)} onClose={() => setPartOrder(null)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setPartOrder(null)}>Cancel</button>

@@ -4,6 +4,8 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { api } from '../api/client'
+import { canAccessRoute } from '../auth/roles'
+import { useAuth } from '../auth/AuthGate'
 import { formatCurrency, formatDateTime } from '../utils/format'
 import type { DashboardStats, FieldWorkOrder, Invoice, ServiceRequest } from '../types'
 
@@ -19,6 +21,10 @@ const emptyStats: DashboardStats = {
 }
 
 export function Dashboard() {
+  const { user } = useAuth()
+  const canViewWorkOrders = canAccessRoute(user.role, '/field-services')
+  const canViewServiceRequests = canAccessRoute(user.role, '/service-requests')
+  const canViewInvoices = canAccessRoute(user.role, '/invoices')
   const [stats, setStats] = useState<DashboardStats>(emptyStats)
   const [workOrders, setWorkOrders] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
@@ -29,11 +35,20 @@ export function Dashboard() {
     let cancelled = false
     ;(async () => {
       try {
+        const workOrdersRequest = canViewWorkOrders
+          ? api.getWorkOrders()
+          : Promise.resolve<FieldWorkOrder[]>([])
+        const serviceRequestsRequest = canViewServiceRequests
+          ? api.getServiceRequests()
+          : Promise.resolve<ServiceRequest[]>([])
+        const invoicesRequest = canViewInvoices
+          ? api.getInvoices()
+          : Promise.resolve<Invoice[]>([])
         const [dashboard, wos, srs, invs] = await Promise.all([
           api.dashboard(),
-          api.getWorkOrders(),
-          api.getServiceRequests(),
-          api.getInvoices(),
+          workOrdersRequest,
+          serviceRequestsRequest,
+          invoicesRequest,
         ])
         if (cancelled) return
         setStats(dashboard)
@@ -47,7 +62,7 @@ export function Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [canViewInvoices, canViewServiceRequests, canViewWorkOrders])
 
   const todaysJobs = workOrders.filter((w) => w.status !== 'completed' && w.status !== 'cancelled')
   const attention = requests
@@ -64,7 +79,7 @@ export function Dashboard() {
 
       {error ? (
         <div className="panel" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
-          {error}. Start the API with <code>npm run server</code> after initializing MySQL.
+          {error}
         </div>
       ) : null}
 
@@ -82,8 +97,8 @@ export function Dashboard() {
         <StatCard label="Inventory value" value={formatCurrency(stats.inventoryValue)} meta="On-hand at cost" />
       </div>
 
-      <div className="grid-2">
-        <section className="panel">
+      {canViewWorkOrders || canViewServiceRequests ? <div className="grid-2">
+        {canViewWorkOrders && <section className="panel">
           <div className="panel-header">
             <h2>Field service</h2>
             <Link to="/field-services" className="btn btn-secondary">
@@ -109,9 +124,9 @@ export function Dashboard() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
 
-        <section className="panel">
+        {canViewServiceRequests && <section className="panel">
           <div className="panel-header">
             <h2>Service queue</h2>
             <Link to="/service-requests" className="btn btn-secondary">
@@ -133,10 +148,10 @@ export function Dashboard() {
               </li>
             ))}
           </ul>
-        </section>
-      </div>
+        </section>}
+      </div> : null}
 
-      <section className="panel" style={{ marginTop: '1rem' }}>
+      {canViewInvoices && <section className="panel" style={{ marginTop: '1rem' }}>
         <div className="panel-header">
           <h2>Collections spotlight</h2>
           <Link to="/invoices" className="btn btn-secondary">
@@ -169,7 +184,7 @@ export function Dashboard() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </div>
   )
 }
