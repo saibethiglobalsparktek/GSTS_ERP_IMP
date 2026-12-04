@@ -1,0 +1,133 @@
+import type {
+  Asset,
+  Customer,
+  DashboardStats,
+  ErpUser,
+  FieldWorkOrder,
+  Invoice,
+  InventoryTransaction,
+  OrderLine,
+  PurchaseOrder,
+  PurchaseOrderLine,
+  Product,
+  SalesOrder,
+  ServiceContract,
+  ServiceRequest,
+  Vendor,
+  Warehouse,
+} from '../types'
+
+const API_BASE = import.meta.env.VITE_API_URL || '/api'
+export const AUTH_TOKEN_KEY = 'forge-erp-session'
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = sessionStorage.getItem(AUTH_TOKEN_KEY)
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options?.headers ?? {}),
+    },
+    ...options,
+  })
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const body = await response.json()
+      if (body?.error) message = body.error
+    } catch {
+      // ignore
+    }
+    throw new Error(message)
+  }
+
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+export const api = {
+  authStatus: () => request<{ needsSetup: boolean }>('/auth/status'),
+  login: (body: { email: string; password: string }) =>
+    request<{ token: string; user: AuthUser }>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  setupAdmin: (body: { password: string }) =>
+    request<{ token: string; user: AuthUser }>('/auth/setup', { method: 'POST', body: JSON.stringify(body) }),
+  currentUser: () => request<AuthUser>('/auth/me'),
+  getUsers: () => request<ErpUser[]>('/users'),
+  createUser: (body: Record<string, unknown>) =>
+    request<ErpUser>('/users', { method: 'POST', body: JSON.stringify(body) }),
+  getWarehouses: () => request<Warehouse[]>('/warehouses'),
+  health: () => request<{ status: string }>('/health'),
+  dashboard: () => request<DashboardStats>('/dashboard'),
+
+  getCustomers: () => request<Customer[]>('/customers'),
+  createCustomer: (body: Partial<Customer>) =>
+    request<Customer>('/customers', { method: 'POST', body: JSON.stringify(body) }),
+  updateCustomer: (id: string, body: Partial<Customer>) =>
+    request<Customer>(`/customers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  updateCustomer: (id: string, body: Partial<Customer>) =>
+    request<Customer>(`/customers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  getProducts: () => request<Product[]>('/products'),
+  createProduct: (body: Record<string, unknown>) =>
+    request<Product>('/products', { method: 'POST', body: JSON.stringify(body) }),
+
+  getOrders: () => request<SalesOrder[]>('/orders'),
+  getOrderLines: (orderId: string) => request<OrderLine[]>(`/orders/${orderId}/lines`),
+  createOrder: (body: Record<string, unknown>) =>
+    request<SalesOrder>('/orders', { method: 'POST', body: JSON.stringify(body) }),
+
+  getInvoices: () => request<Invoice[]>('/invoices'),
+  createInvoice: (body: Record<string, unknown>) =>
+    request<Invoice>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  payInvoice: (id: string, body: { amount: number; method: string; reference?: string }) =>
+    request<Invoice>(`/invoices/${id}/pay`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  getAssets: () => request<Asset[]>('/assets'),
+  createAsset: (body: Record<string, unknown>) =>
+    request<Asset>('/assets', { method: 'POST', body: JSON.stringify(body) }),
+
+  getContracts: () => request<ServiceContract[]>('/contracts'),
+  createContract: (body: Record<string, unknown>) =>
+    request<ServiceContract>('/contracts', { method: 'POST', body: JSON.stringify(body) }),
+
+  getServiceRequests: () => request<ServiceRequest[]>('/service-requests'),
+  createServiceRequest: (body: Record<string, unknown>) =>
+    request<ServiceRequest>('/service-requests', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateServiceRequestStatus: (id: string, status: string) =>
+    request<ServiceRequest>(`/service-requests/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  getWorkOrders: () => request<FieldWorkOrder[]>('/work-orders'),
+  createWorkOrder: (body: Record<string, unknown>) =>
+    request<FieldWorkOrder>('/work-orders', { method: 'POST', body: JSON.stringify(body) }),
+  advanceWorkOrder: (id: string) =>
+    request<FieldWorkOrder>(`/work-orders/${id}/advance`, { method: 'PATCH' }),
+  recordWorkOrderPart: (id: string, body: { productId: string; quantity: number }) =>
+    request<{ status: string }>(`/work-orders/${id}/parts`, { method: 'POST', body: JSON.stringify(body) }),
+
+  getTechnicians: () => request<{ id: string; name: string; is_available: number }[]>('/technicians'),
+
+  getInventoryTransactions: () => request<InventoryTransaction[]>('/inventory/transactions'),
+  adjustInventory: (body: Record<string, unknown>) =>
+    request<{ status: string }>('/inventory/adjustments', { method: 'POST', body: JSON.stringify(body) }),
+  getVendors: () => request<Vendor[]>('/vendors'),
+  createVendor: (body: Record<string, unknown>) =>
+    request<Vendor>('/vendors', { method: 'POST', body: JSON.stringify(body) }),
+  getPurchaseOrders: () => request<PurchaseOrder[]>('/purchase-orders'),
+  getPurchaseOrderLines: (id: string) => request<PurchaseOrderLine[]>(`/purchase-orders/${id}/lines`),
+  createPurchaseOrder: (body: Record<string, unknown>) =>
+    request<PurchaseOrder>('/purchase-orders', { method: 'POST', body: JSON.stringify(body) }),
+  receivePurchaseOrder: (id: string) =>
+    request<{ status: string; quantityReceived: number }>(`/purchase-orders/${id}/receive`, { method: 'POST' }),
+  confirmOrder: (id: string) =>
+    request<SalesOrder>(`/orders/${id}/confirm`, { method: 'PATCH' }),
+  shipOrder: (id: string) =>
+    request<SalesOrder>(`/orders/${id}/ship`, { method: 'PATCH' }),
+  invoiceOrder: (id: string) =>
+    request<Invoice>(`/orders/${id}/invoice`, { method: 'POST' }),
+}
+
+export interface AuthUser { id: string; name: string; email: string; role: string }
