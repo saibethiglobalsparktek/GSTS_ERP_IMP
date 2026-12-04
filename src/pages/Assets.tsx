@@ -7,8 +7,11 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatDate } from '../utils/format'
 import type { Asset, Customer } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 export function Assets() {
+  const { user } = useAuth()
+  const canManage = user.role === 'admin' || user.role === 'service_manager'
   const [rows, setRows] = useState<Asset[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -65,12 +68,12 @@ export function Assets() {
       <PageHeader
         title="Assets & installed base"
         subtitle="Serialized equipment tracked in MySQL."
-        actions={
+        actions={canManage ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             Register asset
           </button>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -148,7 +151,7 @@ export function Assets() {
         </div>
       </section>
 
-      <Modal
+      {canManage && <Modal
         title="Register installed asset"
         open={open}
         onClose={() => setOpen(false)}
@@ -208,7 +211,7 @@ export function Assets() {
             />
           </div>
         </div>
-      </Modal>
+      </Modal>}
     </div>
   )
 }

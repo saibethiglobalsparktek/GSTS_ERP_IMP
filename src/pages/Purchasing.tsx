@@ -6,8 +6,12 @@ import { StatCard } from '../components/ui/StatCard'
 import { Modal } from '../components/ui/Modal'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Product, PurchaseOrder, PurchaseOrderLine, Vendor, Warehouse } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 export function Purchasing() {
+  const { user } = useAuth()
+  const canBuy = user.role === 'admin' || user.role === 'procurement'
+  const canReceive = canBuy || user.role === 'inventory'
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
   const [vendors, setVendors] = useState<Vendor[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -70,9 +74,9 @@ export function Purchasing() {
 
   const selected = orders.find((order) => order.id === selectedId)
   return <div>
-    <PageHeader title="Purchasing" subtitle="Purchase orders and stock receipts" actions={
+    <PageHeader title="Purchasing" subtitle="Purchase orders and stock receipts" actions={canBuy ?
       <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}><Plus size={16} /> New purchase order</button>
-    } />
+    : undefined} />
     {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
     <div className="stats-grid">
       <StatCard label="Purchase orders" value={orders.length} />
@@ -89,14 +93,14 @@ export function Purchasing() {
       </table></div></section>
       <section className="panel">
         <div className="panel-header"><h2>{selected?.poNo || 'Purchase order details'}</h2>
-          {selected && ['ordered', 'partially_received'].includes(selected.status) && <button className="btn btn-secondary" type="button" onClick={() => void receive(selected)}><Truck size={15} /> Receive remaining</button>}
+          {canReceive && selected && ['ordered', 'partially_received'].includes(selected.status) && <button className="btn btn-secondary" type="button" onClick={() => void receive(selected)}><Truck size={15} /> Receive remaining</button>}
         </div>
         {selected ? <div className="table-wrap"><table className="data"><thead><tr><th>SKU</th><th>Product</th><th>Ordered</th><th>Received</th><th>Cost</th></tr></thead>
           <tbody>{lines.map((line) => <tr key={line.id}><td className="mono">{line.sku}</td><td>{line.productName}</td><td>{line.quantity}</td><td>{line.qtyReceived}</td><td>{formatCurrencyPrecise(line.unitCost)}</td></tr>)}</tbody>
         </table></div> : <div className="empty">Select a purchase order to see its lines.</div>}
       </section>
     </div>
-    <Modal title="New purchase order" open={open} onClose={() => setOpen(false)} footer={<>
+    {canBuy && <Modal title="New purchase order" open={open} onClose={() => setOpen(false)} footer={<>
       <button className="btn btn-secondary" type="button" onClick={() => setVendorOpen(true)}>Add vendor</button>
       <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>Cancel</button>
       <button className="btn btn-primary" type="button" onClick={() => void saveOrder()} disabled={!form.vendorId || !form.productId}>Create PO</button>
@@ -108,12 +112,12 @@ export function Purchasing() {
         <div className="form-row"><label>Receiving warehouse</label><select value={form.warehouse} onChange={(event) => setForm({ ...form, warehouse: event.target.value })}>{warehouses.map((warehouse) => <option key={warehouse.code} value={warehouse.code}>{warehouse.code} — {warehouse.name}</option>)}</select></div>
         <div className="form-row"><label>Expected date</label><input type="date" value={form.expectedDate} onChange={(event) => setForm({ ...form, expectedDate: event.target.value })} /></div>
       </div>
-    </Modal>
-    <Modal title="Add vendor" open={vendorOpen} onClose={() => setVendorOpen(false)} footer={<>
+    </Modal>}
+    {canBuy && <Modal title="Add vendor" open={vendorOpen} onClose={() => setVendorOpen(false)} footer={<>
       <button className="btn btn-secondary" type="button" onClick={() => setVendorOpen(false)}>Cancel</button>
       <button className="btn btn-primary" type="button" onClick={() => void addVendor()}>Save vendor</button>
     </>}>
       <div className="form-row"><label>Vendor name</label><input value={vendorName} onChange={(event) => setVendorName(event.target.value)} /></div>
-    </Modal>
+    </Modal>}
   </div>
 }

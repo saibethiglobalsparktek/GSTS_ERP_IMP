@@ -7,8 +7,11 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, OrderLine, Product, SalesOrder, Warehouse } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 export function Orders() {
+  const { user } = useAuth()
+  const canManageOrders = user.role === 'admin' || user.role === 'sales'
   const [orders, setOrders] = useState<SalesOrder[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [lines, setLines] = useState<OrderLine[]>([])
@@ -115,12 +118,12 @@ export function Orders() {
       <PageHeader
         title="Order management"
         subtitle="Sales orders persisted in MySQL."
-        actions={
+        actions={canManageOrders ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             New order
           </button>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -204,9 +207,9 @@ export function Orders() {
           <div className="panel-header">
             <h2>{selected ? selected.orderNo : 'Order detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')}>Confirm and reserve</button> : null}
-            {selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
-            {selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
+            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')}>Confirm and reserve</button> : null}
+            {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
+            {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
           </div>
           {selected ? (
             <div className="stack" style={{ padding: '1rem 1.05rem' }}>
@@ -284,7 +287,7 @@ export function Orders() {
         </section>
       </div>
 
-      <Modal
+      {canManageOrders && <Modal
         title="New sales order"
         open={open}
         onClose={() => setOpen(false)}
@@ -342,7 +345,7 @@ export function Orders() {
             <button className="btn btn-secondary" type="button" onClick={() => setOrderLines((rows) => [...rows, { productId: products[0]?.id ?? '', quantity: '1' }])}>Add line</button>
           </div>
         </div>
-      </Modal>
+      </Modal>}
     </div>
   )
 }

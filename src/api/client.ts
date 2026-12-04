@@ -15,6 +15,7 @@ import type {
   ServiceRequest,
   Vendor,
   Warehouse,
+  ErpRole,
 } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
@@ -63,8 +64,6 @@ export const api = {
   getCustomers: () => request<Customer[]>('/customers'),
   createCustomer: (body: Partial<Customer>) =>
     request<Customer>('/customers', { method: 'POST', body: JSON.stringify(body) }),
-  updateCustomer: (id: string, body: Partial<Customer>) =>
-    request<Customer>(`/customers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   updateCustomer: (id: string, body: Partial<Customer>) =>
     request<Customer>(`/customers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
@@ -130,4 +129,4 @@ export const api = {
     request<Invoice>(`/orders/${id}/invoice`, { method: 'POST' }),
 }
 
-export interface AuthUser { id: string; name: string; email: string; role: string }
+export interface AuthUser { id: string; name: string; email: string; role: ErpRole }

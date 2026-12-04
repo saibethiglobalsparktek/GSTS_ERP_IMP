@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthGate'
+import { canAccessRoute, roleLabels } from '../../auth/roles'
 import {
   Boxes,
   ClipboardList,
@@ -49,17 +50,22 @@ const sections: { label: string; items: NavItem[] }[] = [
 
 export function Sidebar() {
   const { user } = useAuth()
+  const visibleSections = sections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => canAccessRoute(user.role, item.to)),
+  })).filter((section) => section.items.length > 0)
+
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">F</div>
         <div className="brand-text">
           <strong>ForgeERP</strong>
-          <span>Operations Platform</span>
+          <span>{roleLabels[user.role]}</span>
         </div>
       </div>
 
-      {sections.map((section) => (
+      {visibleSections.map((section) => (
         <nav className="nav-section" key={section.label} aria-label={section.label}>
           <div className="nav-label">{section.label}</div>
           {section.items.map(({ to, label, icon: Icon, end }) => (

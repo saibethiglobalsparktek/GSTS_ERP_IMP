@@ -7,8 +7,11 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatCurrencyPrecise } from '../utils/format'
 import type { InventoryTransaction, Product, Warehouse } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 export function Inventory() {
+  const { user } = useAuth()
+  const canManageStock = user.role === 'admin' || user.role === 'inventory'
   const [items, setItems] = useState<Product[]>([])
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -97,12 +100,12 @@ export function Inventory() {
       <PageHeader
         title="Inventory"
         subtitle="Stock positions from MySQL — reorder points and warehouse balances."
-        actions={
+        actions={canManageStock ?
           <>
             <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(true)}>Adjust stock</button>
             <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}><Plus size={16} /> Add product</button>
           </>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -180,7 +183,7 @@ export function Inventory() {
         </table></div>
       </section>
 
-      <Modal
+      {canManageStock && <Modal
         title="Add product"
         open={open}
         onClose={() => setOpen(false)}
@@ -258,8 +261,8 @@ export function Inventory() {
             />
           </div>
         </div>
-      </Modal>
-      <Modal title="Stock adjustment" open={adjustmentOpen} onClose={() => setAdjustmentOpen(false)} footer={<>
+      </Modal>}
+      {canManageStock && <Modal title="Stock adjustment" open={adjustmentOpen} onClose={() => setAdjustmentOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(false)}>Cancel</button>
         <button className="btn btn-primary" type="button" onClick={() => void adjustStock()}>Post adjustment</button>
       </>}>
@@ -269,7 +272,7 @@ export function Inventory() {
           <div className="form-row"><label>Quantity</label><input type="number" min="0.001" step="0.001" value={adjustment.quantity} onChange={(event) => setAdjustment({ ...adjustment, quantity: event.target.value })} /></div>
           <div className="form-row"><label>Reason</label><input value={adjustment.reason} onChange={(event) => setAdjustment({ ...adjustment, reason: event.target.value })} placeholder="Count correction, damage, etc." /></div>
         </div>
-      </Modal>
+      </Modal>}
     </div>
   )
 }

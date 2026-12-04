@@ -7,8 +7,11 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatCurrency } from '../utils/format'
 import type { Customer } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 export function Customers() {
+  const { user } = useAuth()
+  const canManageCustomers = user.role === 'admin' || user.role === 'sales'
   const [rows, setRows] = useState<Customer[]>([])
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -77,12 +80,12 @@ export function Customers() {
       <PageHeader
         title="Customers"
         subtitle="CRM accounts loaded from MySQL."
-        actions={
+        actions={canManageCustomers ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             Add customer
           </button>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -158,7 +161,7 @@ export function Customers() {
           <div className="panel-header">
             <h2>Account profile</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {selected && <button className="btn btn-secondary" type="button" onClick={() => {
+            {canManageCustomers && selected && <button className="btn btn-secondary" type="button" onClick={() => {
               setForm({ name: selected.name, industry: selected.industry, email: selected.email, phone: selected.phone,
                 city: selected.city, state: selected.state, status: selected.status,
                 creditLimit: String(selected.creditLimit), paymentTerms: selected.paymentTerms })
@@ -212,7 +215,7 @@ export function Customers() {
         </section>
       </div>
 
-      <Modal
+      {canManageCustomers && <Modal
         title={editing ? 'Edit customer' : 'Add customer'}
         open={open}
         onClose={() => setOpen(false)}
@@ -268,7 +271,7 @@ export function Customers() {
           <div className="form-row"><label>Credit limit</label><input type="number" min="0" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: e.target.value })} /></div>
           <div className="form-row"><label>Payment terms</label><select value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option></select></div>
         </div>
-      </Modal>
+      </Modal>}
     </div>
   )
 }

@@ -8,8 +8,11 @@ import { api } from '../api/client'
 import { formatDateTime } from '../utils/format'
 import type { FieldWorkOrder, Product, ServiceRequest } from '../types'
 import { dateTimeInputValue } from '../utils/dateInput'
+import { useAuth } from '../auth/AuthGate'
 
 export function FieldServices() {
+  const { user } = useAuth()
+  const canDispatch = user.role === 'admin' || user.role === 'service_manager'
   const [rows, setRows] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -112,12 +115,12 @@ export function FieldServices() {
       <PageHeader
         title="Field services"
         subtitle="Dispatch and work orders backed by MySQL."
-        actions={
+        actions={canDispatch ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             Schedule work order
           </button>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -253,7 +256,7 @@ export function FieldServices() {
         </div>
       </section>
 
-      <Modal
+      {canDispatch && <Modal
         title="Schedule work order"
         open={open}
         onClose={() => setOpen(false)}
@@ -314,7 +317,7 @@ export function FieldServices() {
             />
           </div>
         </div>
-      </Modal>
+      </Modal>}
       <Modal title={`Record part usage${partOrder ? ` · ${partOrder.workOrderNo}` : ''}`} open={Boolean(partOrder)} onClose={() => setPartOrder(null)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setPartOrder(null)}>Cancel</button>
         <button className="btn btn-primary" type="button" onClick={() => void recordPart()} disabled={!partForm.productId}>Record usage</button>

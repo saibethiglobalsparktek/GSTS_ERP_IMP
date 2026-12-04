@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { Dashboard } from './pages/Dashboard'
 import { Inventory } from './pages/Inventory'
@@ -12,22 +12,39 @@ import { Contracts } from './pages/Contracts'
 import { Purchasing } from './pages/Purchasing'
 import { AuthGate } from './auth/AuthGate'
 import { Users } from './pages/Users'
+import { useAuth } from './auth/AuthGate'
+import { canAccessRoute, homeRoute } from './auth/roles'
+import type { ErpRole } from './types'
+import type { ReactNode } from 'react'
+
+function ModuleRoute({ path, roles, children }: { path: string; roles: ErpRole[]; children: ReactNode }) {
+  const { user } = useAuth()
+  const location = useLocation()
+  return roles.includes(user.role) && canAccessRoute(user.role, path)
+    ? <>{children}</>
+    : <Navigate to={homeRoute(user.role)} replace state={{ deniedPath: location.pathname }} />
+}
 
 export default function App() {
   return <AuthGate><Routes>
       <Route element={<AppShell />}>
         <Route index element={<Dashboard />} />
-        <Route path="inventory" element={<Inventory />} />
-        <Route path="purchasing" element={<Purchasing />} />
-        <Route path="users" element={<Users />} />
-        <Route path="orders" element={<Orders />} />
-        <Route path="invoices" element={<Invoices />} />
-        <Route path="customers" element={<Customers />} />
-        <Route path="field-services" element={<FieldServices />} />
-        <Route path="service-requests" element={<ServiceRequests />} />
-        <Route path="assets" element={<Assets />} />
-        <Route path="contracts" element={<Contracts />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="inventory" element={<ModuleRoute path="/inventory" roles={['admin', 'inventory', 'procurement', 'service_manager', 'field_tech']}><Inventory /></ModuleRoute>} />
+        <Route path="purchasing" element={<ModuleRoute path="/purchasing" roles={['admin', 'procurement', 'inventory']}><Purchasing /></ModuleRoute>} />
+        <Route path="users" element={<ModuleRoute path="/users" roles={['admin']}><Users /></ModuleRoute>} />
+        <Route path="orders" element={<ModuleRoute path="/orders" roles={['admin', 'sales', 'finance']}><Orders /></ModuleRoute>} />
+        <Route path="invoices" element={<ModuleRoute path="/invoices" roles={['admin', 'finance']}><Invoices /></ModuleRoute>} />
+        <Route path="customers" element={<ModuleRoute path="/customers" roles={['admin', 'sales', 'finance', 'service_manager']}><Customers /></ModuleRoute>} />
+        <Route path="field-services" element={<ModuleRoute path="/field-services" roles={['admin', 'service_manager', 'field_tech']}><FieldServices /></ModuleRoute>} />
+        <Route path="service-requests" element={<ModuleRoute path="/service-requests" roles={['admin', 'service_manager']}><ServiceRequests /></ModuleRoute>} />
+        <Route path="assets" element={<ModuleRoute path="/assets" roles={['admin', 'service_manager', 'field_tech']}><Assets /></ModuleRoute>} />
+        <Route path="contracts" element={<ModuleRoute path="/contracts" roles={['admin', 'sales', 'service_manager', 'field_tech']}><Contracts /></ModuleRoute>} />
+        <Route path="*" element={<RoleHome />} />
       </Route>
   </Routes></AuthGate>
+}
+
+function RoleHome() {
+  const { user } = useAuth()
+  return <Navigate to={homeRoute(user.role)} replace />
 }

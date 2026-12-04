@@ -206,11 +206,13 @@ export interface InventoryTransaction {
   warehouse: string
 }
 
+export type ErpRole = 'admin' | 'sales' | 'procurement' | 'inventory' | 'finance' | 'service_manager' | 'field_tech'
+
 export interface ErpUser {
   id: string
   email: string
   name: string
-  role: 'admin' | 'sales' | 'inventory' | 'finance' | 'field_tech'
+  role: ErpRole
   isActive: boolean | number
 }
 

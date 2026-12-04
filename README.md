@@ -45,6 +45,20 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 - Sales orders contain product lines, reserve available stock on confirmation, and reduce inventory on shipment.
 - Shipped orders can be converted to invoices.
 - Invoices accept partial payments with method and reference records.
-- Accounts are protected by sign-in and role checks for administrator, sales, inventory, finance, and field service roles.
+- Accounts are protected by sign-in and role checks for ERP administration, order management, procurement, inventory, finance, and service roles.
+
+## ERP responsibilities
+
+User roles act as ERP responsibilities: each gets a focused navigation menu, direct page access is checked in the client, and API permissions are enforced by the server.
+
+| Responsibility | Main navigation | Authority |
+| --- | --- | --- |
+| ERP Administrator | All modules, Users & access | Full access and account administration |
+| Order Management | Dashboard, Customers, Orders, Contracts | Maintain customer accounts and process sales orders |
+| Procurement | Dashboard, Purchasing, Inventory | Maintain vendors and purchase orders; view stock |
+| Inventory Control | Dashboard, Inventory, Purchasing | Maintain products and stock; receive purchase orders |
+| Finance & Receivables | Dashboard, Customers, Orders, Invoices | Read customer and order records; manage invoice payments |
+| Service Manager | Dashboard, Field Services, Service Requests, Assets, Contracts, Customers, Inventory | Dispatch service work and maintain service records |
+| Field Technician | Dashboard, Field Services, Assets, Contracts, Inventory | View assigned work and record progress and parts used |
 
 This project is still a prototype. Before production use, add accounting ledger posting, tax and currency configuration, full multi-line receiving/shipping UI, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.

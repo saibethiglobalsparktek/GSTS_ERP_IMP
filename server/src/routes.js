@@ -97,7 +97,7 @@ router.post('/users', asyncHandler(async (req, res) => {
   const { email, name, role, password } = req.body ?? {}
   const normalizedEmail = String(email || '').trim().toLowerCase()
   const fullName = String(name || '').trim()
-  if (!normalizedEmail || !fullName || !['admin', 'sales', 'inventory', 'finance', 'field_tech'].includes(role)) {
+  if (!normalizedEmail || !fullName || !['admin', 'sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)) {
     return res.status(400).json({ error: 'Provide a name, valid email, and supported role' })
   }
   const passwordHash = await hashPassword(password)
@@ -945,14 +945,19 @@ router.post(
 // ---- Service requests ----
 router.get(
   '/service-requests',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const rows = await query(
       `SELECT sr.*, c.name AS customer_name
        FROM service_requests sr
        JOIN customers c ON c.id = sr.customer_id
        WHERE sr.org_id = :org
+         AND (:tech = 0 OR EXISTS (
+           SELECT 1 FROM field_service_work_orders wo
+           JOIN field_technicians ft ON ft.id = wo.technician_id
+           WHERE wo.service_request_id = sr.id AND ft.user_id = :userId
+         ))
        ORDER BY sr.reported_at DESC`,
-      { org: ORG_ID },
+      { org: ORG_ID, tech: req.user.role === 'field_tech' ? 1 : 0, userId: req.user.sub },
     )
     res.json(rows.map(mapServiceRequest))
   }),
@@ -1053,12 +1058,14 @@ router.patch('/service-requests/:id/status', asyncHandler(async (req, res) => {
 // ---- Field work orders ----
 router.get(
   '/work-orders',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const rows = await query(
-      `SELECT * FROM field_service_work_orders
-       WHERE org_id = :org
-       ORDER BY scheduled_start DESC`,
-      { org: ORG_ID },
+      `SELECT wo.* FROM field_service_work_orders wo
+       LEFT JOIN field_technicians ft ON ft.id = wo.technician_id
+       WHERE wo.org_id = :org
+         AND (:tech = 0 OR ft.user_id = :userId)
+       ORDER BY wo.scheduled_start DESC`,
+      { org: ORG_ID, tech: req.user.role === 'field_tech' ? 1 : 0, userId: req.user.sub },
     )
     res.json(rows.map(mapWorkOrder))
   }),

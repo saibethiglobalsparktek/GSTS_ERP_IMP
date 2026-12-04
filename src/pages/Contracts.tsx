@@ -8,8 +8,11 @@ import { api } from '../api/client'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, ServiceContract } from '../types'
 import { dateInputValue } from '../utils/dateInput'
+import { useAuth } from '../auth/AuthGate'
 
 export function Contracts() {
+  const { user } = useAuth()
+  const canManage = user.role === 'admin' || user.role === 'service_manager'
   const [rows, setRows] = useState<ServiceContract[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -81,12 +84,12 @@ export function Contracts() {
       <PageHeader
         title="Service contracts"
         subtitle="SLA and maintenance agreements in MySQL."
-        actions={
+        actions={canManage ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             New contract
           </button>
-        }
+        : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -163,7 +166,7 @@ export function Contracts() {
         </div>
       </section>
 
-      <Modal
+      {canManage && <Modal
         title="New service contract"
         open={open}
         onClose={() => setOpen(false)}
@@ -260,7 +263,7 @@ export function Contracts() {
             />
           </div>
         </div>
-      </Modal>
+      </Modal>}
     </div>
   )
 }

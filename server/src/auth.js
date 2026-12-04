@@ -62,16 +62,28 @@ export function authorize(req, res, next) {
   if (role === 'admin') return next()
   const path = req.path
   const method = req.method
-  const readOnly = method === 'GET'
+  const read = method === 'GET'
+  const serviceRoles = ['service_manager', 'field_tech']
   let allowed = false
-  if (path.startsWith('/dashboard')) allowed = true
-  else if (path.startsWith('/customers')) allowed = ['sales', 'finance', 'field_tech'].includes(role)
-  else if (path.startsWith('/orders')) allowed = role === 'sales' || (readOnly && ['finance', 'inventory'].includes(role))
-  else if (path.startsWith('/invoices')) allowed = role === 'finance' || (readOnly && ['sales', 'field_tech'].includes(role))
-  else if (path.startsWith('/warehouses')) allowed = true
-  else if (path.startsWith('/products') || path.startsWith('/inventory') || path.startsWith('/vendors') || path.startsWith('/purchase-orders')) allowed = role === 'inventory' || (readOnly && ['sales', 'field_tech'].includes(role))
-  else if (path.startsWith('/work-orders')) allowed = readOnly || role === 'sales' || (role === 'field_tech' && (method === 'PATCH' || (method === 'POST' && /\/parts$/.test(path))))
-  else if (path.startsWith('/service-requests') || path.startsWith('/assets') || path.startsWith('/contracts') || path.startsWith('/technicians')) allowed = ['field_tech', 'sales'].includes(role) || readOnly
+  if (path === '/dashboard') allowed = true
+  else if (path === '/users' || path === '/audit-log') allowed = false
+  else if (path.startsWith('/warehouses')) allowed = ['inventory', 'procurement', 'finance', 'service_manager', 'field_tech', 'sales'].includes(role) && read
+  else if (path.startsWith('/customers')) allowed = role === 'sales' || (read && ['finance', 'service_manager', 'field_tech'].includes(role))
+  else if (path.startsWith('/products')) allowed = read
+    ? ['sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)
+    : role === 'inventory'
+  else if (path.startsWith('/inventory')) allowed = role === 'inventory' || (read && ['procurement', 'service_manager', 'field_tech'].includes(role))
+  else if (path.startsWith('/vendors')) allowed = read ? ['procurement', 'inventory'].includes(role) : role === 'procurement'
+  else if (path.startsWith('/purchase-orders')) {
+    const receiving = /^\/purchase-orders\/[^/]+\/receive$/.test(path)
+    allowed = read ? ['procurement', 'inventory'].includes(role) : (receiving ? ['inventory', 'procurement'].includes(role) : role === 'procurement')
+  }
+  else if (path.startsWith('/orders')) allowed = role === 'sales' || (read && ['finance', 'inventory'].includes(role))
+  else if (path.startsWith('/invoices')) allowed = role === 'finance' || (read && role === 'sales')
+  else if (path.startsWith('/assets') || path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'service_manager'
+  else if (path.startsWith('/service-requests')) allowed = role === 'service_manager' || (role === 'field_tech' && read)
+  else if (path.startsWith('/work-orders')) allowed = role === 'service_manager' || (role === 'field_tech' && (read || (method === 'PATCH' && path.endsWith('/advance')) || (method === 'POST' && path.endsWith('/parts'))))
+  else if (path.startsWith('/technicians')) allowed = serviceRoles.includes(role) && read
   if (!allowed) return res.status(403).json({ error: 'Your role cannot perform this action' })
   next()
 }
