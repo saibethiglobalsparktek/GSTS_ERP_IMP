@@ -7,7 +7,9 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "db:init": "node src/initDb.js",
-    "db:migrate": "node src/migrateDb.js"
+    "db:migrate": "node src/migrateDb.js",
+    "auth:reset-admin": "node src/resetAdminPassword.js",
+    "auth:reset-user": "node src/resetUserPassword.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

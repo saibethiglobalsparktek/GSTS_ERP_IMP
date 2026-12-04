@@ -67,6 +67,7 @@ export function authorize(req, res, next) {
   let allowed = false
   if (path === '/dashboard') allowed = true
   else if (path === '/users' || path === '/audit-log') allowed = false
+  else if (path.startsWith('/vendor-invoices')) allowed = role === 'finance' || (read && role === 'procurement')
   else if (path.startsWith('/warehouses')) allowed = ['inventory', 'procurement', 'finance', 'service_manager', 'field_tech', 'sales'].includes(role) && read
   else if (path.startsWith('/customers')) allowed = role === 'sales' || (read && ['finance', 'service_manager', 'field_tech'].includes(role))
   else if (path.startsWith('/products')) allowed = read
@@ -75,8 +76,9 @@ export function authorize(req, res, next) {
   else if (path.startsWith('/inventory')) allowed = role === 'inventory' || (read && ['procurement', 'service_manager', 'field_tech'].includes(role))
   else if (path.startsWith('/vendors')) allowed = read ? ['procurement', 'inventory'].includes(role) : role === 'procurement'
   else if (path.startsWith('/purchase-orders')) {
+    const approval = /^\/purchase-orders\/[^/]+\/approval$/.test(path)
     const receiving = /^\/purchase-orders\/[^/]+\/receive$/.test(path)
-    allowed = read ? ['procurement', 'inventory'].includes(role) : (receiving ? ['inventory', 'procurement'].includes(role) : role === 'procurement')
+    allowed = approval ? false : read ? ['procurement', 'inventory', 'finance'].includes(role) : (receiving ? ['inventory', 'procurement'].includes(role) : role === 'procurement')
   }
   else if (path.startsWith('/orders')) allowed = role === 'sales' || (read && ['finance', 'inventory'].includes(role))
   else if (path.startsWith('/invoices')) allowed = role === 'finance' || (read && role === 'sales')

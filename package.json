@@ -8,6 +8,7 @@
     "server": "npm run start --prefix server",
     "server:dev": "npm run dev --prefix server",
     "db:init": "npm run db:init --prefix server",
+    "db:migrate": "npm run db:migrate --prefix server",
     "dev:all": "npm run server:dev & npm run dev",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"

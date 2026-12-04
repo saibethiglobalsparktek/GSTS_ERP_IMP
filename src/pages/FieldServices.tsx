@@ -31,34 +31,30 @@ export function FieldServices() {
     scheduledEnd: dateTimeInputValue(0, 12),
   })
 
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
-          api.getWorkOrders(),
-          api.getServiceRequests(),
-          api.getTechnicians(),
-          api.getProducts(),
-        ])
-        setRows(workOrders)
-        setRequests(serviceRequests)
-        setProducts(productRows.filter((product) => product.productType !== 'service'))
-        setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
-        if (techRows.length) {
-          setTechnicians(techRows.map((t) => t.name))
-          setForm((f) => ({
-            ...f,
-            technician: techRows[0].name,
-            requestNo: serviceRequests[0]?.requestNo ?? '',
-          }))
-        } else {
-          setForm((f) => ({ ...f, requestNo: serviceRequests[0]?.requestNo ?? '' }))
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load field services')
+  async function load() {
+    try {
+      const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
+        api.getWorkOrders(),
+        api.getServiceRequests(),
+        api.getTechnicians(),
+        api.getProducts(),
+      ])
+      setRows(workOrders)
+      setRequests(serviceRequests)
+      setProducts(productRows.filter((product) => product.productType !== 'service'))
+      setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
+      if (techRows.length) {
+        setTechnicians(techRows.map((t) => t.name))
+        setForm((f) => ({ ...f, technician: f.technician || techRows[0].name, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
+      } else {
+        setForm((f) => ({ ...f, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
       }
-    })()
-  }, [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load field services')
+    }
+  }
+
+  useEffect(() => { void load() }, [])
 
   const filtered = useMemo(() => {
     return rows.filter((w) => {

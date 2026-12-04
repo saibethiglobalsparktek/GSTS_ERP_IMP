@@ -75,7 +75,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     {needsSetup && <label className="form-row"><span>Confirm password</span><input type="password" autoComplete="new-password" minLength={12} required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>}
     {error && <p className="auth-error">{error}</p>}
     <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : needsSetup ? 'Create administrator' : 'Sign in'}</button>
-    <small>Passwords must be at least 12 characters. Configure AUTH_SECRET in the server .env before signing in.</small>
+    <small>Passwords must be at least 12 characters. Use the account password configured for your organization.</small>
   </form></div>
   return <AuthContext.Provider value={{ user, logout }}>{children}</AuthContext.Provider>
 }

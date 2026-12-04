@@ -41,10 +41,14 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 ## Current workflows
 
 - Inventory adjustments and receipts are recorded as stock movements with warehouse balances.
-- Purchase orders can receive stock into a selected warehouse.
+- Procurement submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
+- Finance records supplier invoices against received purchase-order lines; the server performs a three-way match against the approved PO unit cost and remaining received quantity before allowing payment.
+- Supplier invoices support partial payments and retain payment method and reference details; the Accounts Payable work area shows overdue balances.
 - Sales orders contain product lines, reserve available stock on confirmation, and reduce inventory on shipment.
 - Shipped orders can be converted to invoices.
-- Invoices accept partial payments with method and reference records.
+- Invoices inherit the customer's payment terms, accept partial payments with method and reference records, and update customer lifetime value.
+- Sales orders are limited to active customer accounts, check credit exposure before reservation, reserve stock by warehouse, and release reservations when cancelled.
+- `SALES_TAX_RATE_PERCENT` configures the prototype's single sales tax rate (defaults to 8%). Production tax needs jurisdiction, product, and exemption rules.
 - Accounts are protected by sign-in and role checks for ERP administration, order management, procurement, inventory, finance, and service roles.
 
 ## ERP responsibilities
@@ -57,8 +61,8 @@ User roles act as ERP responsibilities: each gets a focused navigation menu, dir
 | Order Management | Dashboard, Customers, Orders, Contracts | Maintain customer accounts and process sales orders |
 | Procurement | Dashboard, Purchasing, Inventory | Maintain vendors and purchase orders; view stock |
 | Inventory Control | Dashboard, Inventory, Purchasing | Maintain products and stock; receive purchase orders |
-| Finance & Receivables | Dashboard, Customers, Orders, Invoices | Read customer and order records; manage invoice payments |
+| Finance & Receivables | Dashboard, Customers, Orders, Invoices, Accounts Payable | Manage customer collections and supplier invoices and payments; read purchase-order and receipt details for matching |
 | Service Manager | Dashboard, Field Services, Service Requests, Assets, Contracts, Customers, Inventory | Dispatch service work and maintain service records |
 | Field Technician | Dashboard, Field Services, Assets, Contracts, Inventory | View assigned work and record progress and parts used |
 
-This project is still a prototype. Before production use, add accounting ledger posting, tax and currency configuration, full multi-line receiving/shipping UI, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.
+This project is still a prototype. Before production use, add accounting ledger posting, supplier tax/freight/discount handling, currency configuration, full multi-line shipping UI, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.

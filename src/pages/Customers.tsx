@@ -30,6 +30,10 @@ export function Customers() {
     creditLimit: '50000',
     paymentTerms: 'Net 30',
   })
+  const emptyForm = () => ({
+    name: '', industry: '', email: '', phone: '', city: '', state: '',
+    status: 'prospect' as Customer['status'], creditLimit: '50000', paymentTerms: 'Net 30',
+  })
 
   useEffect(() => {
     ;(async () => {
@@ -70,6 +74,8 @@ export function Customers() {
       }
       setOpen(false)
       setEditing(false)
+      setForm(emptyForm())
+      setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create customer')
     }
@@ -81,7 +87,7 @@ export function Customers() {
         title="Customers"
         subtitle="CRM accounts loaded from MySQL."
         actions={canManageCustomers ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setEditing(false); setForm(emptyForm()); setError(null); setOpen(true) }}>
             <Plus size={16} />
             Add customer
           </button>
@@ -194,6 +200,18 @@ export function Customers() {
                 <div>
                   <div className="muted">Credit limit</div>
                   <div>{formatCurrency(selected.creditLimit)}</div>
+                </div>
+                <div>
+                  <div className="muted">Accounts receivable</div>
+                  <div>{formatCurrency(selected.accountsReceivable)}</div>
+                </div>
+                <div>
+                  <div className="muted">Unbilled open orders</div>
+                  <div>{formatCurrency(selected.unbilledOrderValue)}</div>
+                </div>
+                <div>
+                  <div className="muted">Available credit</div>
+                  <div>{formatCurrency(selected.availableCredit)}</div>
                 </div>
                 <div>
                   <div className="muted">Payment terms</div>
