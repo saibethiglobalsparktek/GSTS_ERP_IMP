@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Search } from 'lucide-react'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatCard } from '../components/ui/StatCard'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { Modal } from '../components/ui/Modal'
+import { api } from '../api/client'
+import { formatCurrencyPrecise, formatDate } from '../utils/format'
+import type { Customer, Invoice } from '../types'
+
+export function Invoices() {
+  const [rows, setRows] = useState<Invoice[]>([])
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState({
+    customerId: '',
+    dueDate: '2026-05-02',
+    totalAmount: '',
+  })
+
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const [invoiceRows, customerRows] = await Promise.all([
+          api.getInvoices(),
+          api.getCustomers(),
+        ])
+        setRows(invoiceRows)
+        setCustomers(customerRows)
+        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '' }))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load invoices')
+      }
+    })()
+  }, [])
+
+  const filtered = useMemo(() => {
+    return rows.filter((inv) => {
+      const q = query.toLowerCase()
+      const matchesQuery =
+        !q ||
+        inv.invoiceNo.toLowerCase().includes(q) ||
+        inv.customerName.toLowerCase().includes(q)
+      const matchesStatus = status === 'all' || inv.status === status
+      return matchesQuery && matchesStatus
+    })
+  }, [rows, query, status])
+
+  const outstanding = rows.reduce((s, i) => s + i.balanceDue, 0)
+  const overdue = rows.filter((i) => i.status === 'overdue').length
+
+  async function createInvoice() {
+    try {
+      const created = await api.createInvoice({
+        customerId: form.customerId,
+        dueDate: form.dueDate,
+        subtotal: Number(form.totalAmount || 0),
+      })
+      setRows((prev) => [created, ...prev])
+      setOpen(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create invoice')
+    }
+  }
+
+  async function markPaid(id: string) {
+    try {
+      const updated = await api.payInvoice(id)
+      setRows((prev) => prev.map((inv) => (inv.id === id ? updated : inv)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to record payment')
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Invoices"
+        subtitle="Billing and payments stored in MySQL."
+        actions={
+          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+            <Plus size={16} />
+            New invoice
+          </button>
+        }
+      />
+
+      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
+
+      <div className="stats-grid">
+        <StatCard label="Invoices" value={rows.length} />
+        <StatCard label="Outstanding" value={formatCurrencyPrecise(outstanding)} />
+        <StatCard label="Overdue" value={overdue} />
+        <StatCard label="Paid" value={rows.filter((i) => i.status === 'paid').length} />
+      </div>
+
+      <section className="panel">
+        <div className="toolbar">
+          <label className="field">
+            <Search size={15} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search invoices"
+            />
+          </label>
+          <label className="field">
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="sent">Sent</option>
+              <option value="partial">Partial</option>
+              <option value="paid">Paid</option>
+              <option value="overdue">Overdue</option>
+            </select>
+          </label>
+        </div>
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>Customer</th>
+                <th>Order</th>
+                <th>Invoice date</th>
+                <th>Due date</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((inv) => (
+                <tr key={inv.id}>
+                  <td className="mono">{inv.invoiceNo}</td>
+                  <td>{inv.customerName}</td>
+                  <td className="mono">{inv.orderNo ?? '—'}</td>
+                  <td>{formatDate(inv.invoiceDate)}</td>
+                  <td>{formatDate(inv.dueDate)}</td>
+                  <td>{formatCurrencyPrecise(inv.totalAmount)}</td>
+                  <td>{formatCurrencyPrecise(inv.amountPaid)}</td>
+                  <td>{formatCurrencyPrecise(inv.balanceDue)}</td>
+                  <td>
+                    <StatusBadge value={inv.status} />
+                  </td>
+                  <td>
+                    {inv.status !== 'paid' && inv.status !== 'void' ? (
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        onClick={() => void markPaid(inv.id)}
+                      >
+                        Record payment
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <Modal
+        title="Create invoice"
+        open={open}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" type="button" onClick={() => void createInvoice()}>
+              Save draft
+            </button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <div className="form-row">
+            <label>Customer</label>
+            <select
+              value={form.customerId}
+              onChange={(e) => setForm({ ...form, customerId: e.target.value })}
+            >
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-row">
+            <label>Due date</label>
+            <input
+              type="date"
+              value={form.dueDate}
+              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            />
+          </div>
+          <div className="form-row">
+            <label>Subtotal</label>
+            <input
+              type="number"
+              value={form.totalAmount}
+              onChange={(e) => setForm({ ...form, totalAmount: e.target.value })}
+            />
+          </div>
+        </div>
+      </Modal>
+    </div>
+  )
+}
