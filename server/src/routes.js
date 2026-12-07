@@ -17,6 +17,42 @@ import {
 
 export const router = Router()
 
+function salesTaxRatePercent() {
+  const rate = Number(process.env.SALES_TAX_RATE_PERCENT ?? 8)
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw Object.assign(new Error('SALES_TAX_RATE_PERCENT must be between 0 and 100'), { status: 500 })
+  }
+  return rate
+}
+
+function roundMoney(amount) {
+  return Math.round((amount + Number.EPSILON) * 100) / 100
+}
+
+function isDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function invoiceDueDate(paymentTerms) {
+  const days = { 'Due on receipt': 0, 'Net 15': 15, 'Net 30': 30, 'Net 45': 45, 'Net 60': 60 }[paymentTerms] ?? 30
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+async function refreshCustomerOpenOrders(connection, customerId) {
+  await connection.execute(
+    `UPDATE customers c
+     SET open_orders=(SELECT COUNT(*) FROM sales_orders o
+                     WHERE o.customer_id=c.id AND o.org_id=c.org_id
+                       AND o.status IN ('draft','confirmed','picking'))
+     WHERE c.id=:customer AND c.org_id=:org`,
+    { customer: customerId, org: ORG_ID },
+  )
+}
+
 router.get('/auth/status', asyncHandler(async (_req, res) => {
   const rows = await query('SELECT COUNT(*) AS count FROM users WHERE password_hash IS NOT NULL')
   res.json({ needsSetup: Number(rows[0].count) === 0 })
@@ -214,6 +250,13 @@ router.get(
   asyncHandler(async (_req, res) => {
     const rows = await query(
       `SELECT c.*, u.full_name AS account_manager_name
+              ,COALESCE((SELECT SUM(i.total_amount-i.amount_paid) FROM invoices i
+                         WHERE i.customer_id=c.id AND i.org_id=c.org_id
+                           AND i.status IN ('sent','partial','overdue')),0) AS accounts_receivable
+              ,COALESCE((SELECT SUM(o.total_amount) FROM sales_orders o
+                         WHERE o.customer_id=c.id AND o.org_id=c.org_id
+                           AND o.status IN ('confirmed','picking','shipped')
+                           AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.order_id=o.id)),0) AS unbilled_order_value
        FROM customers c
        LEFT JOIN users u ON u.id = c.account_manager_id
        WHERE c.org_id = :org
@@ -228,6 +271,14 @@ router.post(
   '/customers',
   asyncHandler(async (req, res) => {
     const body = req.body ?? {}
+    const name = String(body.name || '').trim()
+    if (!name) return res.status(400).json({ error: 'Customer name is required' })
+    const status = body.status || 'prospect'
+    if (!['active', 'prospect', 'inactive'].includes(status)) return res.status(400).json({ error: 'Choose a valid customer status' })
+    const creditLimit = Number(body.creditLimit ?? 50000)
+    if (!Number.isFinite(creditLimit) || creditLimit < 0) return res.status(400).json({ error: 'Credit limit cannot be negative' })
+    const paymentTerms = String(body.paymentTerms || 'Net 30')
+    if (!['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60'].includes(paymentTerms)) return res.status(400).json({ error: 'Choose valid payment terms' })
     const id = uuid()
     const countRows = await query(`SELECT COUNT(*) AS c FROM customers WHERE org_id = :org`, {
       org: ORG_ID,
@@ -238,13 +289,16 @@ router.post(
        (id, org_id, customer_no, name, type, industry, status, email, phone, city, state,
         credit_limit, payment_terms, open_orders, lifetime_value)
        VALUES
-       (:id, :org, :customerNo, :name, 'business', :industry, 'prospect', :email, :phone, :city, :state,
-        50000, 'Net 30', 0, 0)`,
+       (:id, :org, :customerNo, :name, 'business', :industry, :status, :email, :phone, :city, :state,
+        :creditLimit, :paymentTerms, 0, 0)`,
       {
         id,
         org: ORG_ID,
         customerNo,
-        name: body.name || 'New customer',
+        name,
+        status,
+        creditLimit,
+        paymentTerms,
         industry: body.industry || 'General',
         email: body.email || null,
         phone: body.phone || null,
@@ -253,7 +307,14 @@ router.post(
       },
     )
     const rows = await query(
-      `SELECT c.*, u.full_name AS account_manager_name
+      `SELECT c.*, u.full_name AS account_manager_name,
+              COALESCE((SELECT SUM(i.total_amount-i.amount_paid) FROM invoices i
+                        WHERE i.customer_id=c.id AND i.org_id=c.org_id
+                          AND i.status IN ('sent','partial','overdue')),0) AS accounts_receivable,
+              COALESCE((SELECT SUM(o.total_amount) FROM sales_orders o
+                        WHERE o.customer_id=c.id AND o.org_id=c.org_id
+                          AND o.status IN ('confirmed','picking','shipped')
+                          AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.order_id=o.id)),0) AS unbilled_order_value
        FROM customers c LEFT JOIN users u ON u.id = c.account_manager_id
        WHERE c.id = :id`,
       { id },
@@ -269,35 +330,30 @@ router.patch('/customers/:id', asyncHandler(async (req, res) => {
   if (!['active', 'prospect', 'inactive'].includes(status)) return res.status(400).json({ error: 'Choose a valid customer status' })
   const creditLimit = Number(body.creditLimit ?? 0)
   if (!Number.isFinite(creditLimit) || creditLimit < 0) return res.status(400).json({ error: 'Credit limit cannot be negative' })
+  const paymentTerms = String(body.paymentTerms || 'Net 30')
+  if (!['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60'].includes(paymentTerms)) return res.status(400).json({ error: 'Choose valid payment terms' })
   const result = await query(
     `UPDATE customers SET name=:name,industry=:industry,status=:status,email=:email,phone=:phone,
        city=:city,state=:state,credit_limit=:creditLimit,payment_terms=:paymentTerms
      WHERE id=:id AND org_id=:org`,
     { id: req.params.id, org: ORG_ID, name: String(body.name || '').trim(), industry: body.industry || null,
       status, email: body.email || null, phone: body.phone || null, city: body.city || null,
-      state: body.state || null, creditLimit, paymentTerms: body.paymentTerms || 'Net 30' },
+      state: body.state || null, creditLimit, paymentTerms },
   )
   if (!result.affectedRows) return res.status(404).json({ error: 'Customer not found' })
-  const rows = await query('SELECT c.*,u.full_name AS account_manager_name FROM customers c LEFT JOIN users u ON u.id=c.account_manager_id WHERE c.id=:id AND c.org_id=:org', { id: req.params.id, org: ORG_ID })
-  res.json(mapCustomer(rows[0]))
-}))
-
-router.patch('/customers/:id', asyncHandler(async (req, res) => {
-  const body = req.body ?? {}
-  const status = body.status || 'active'
-  if (!['active', 'prospect', 'inactive'].includes(status)) return res.status(400).json({ error: 'Choose a valid customer status' })
-  const creditLimit = Number(body.creditLimit ?? 0)
-  if (!Number.isFinite(creditLimit) || creditLimit < 0) return res.status(400).json({ error: 'Credit limit cannot be negative' })
-  const result = await query(
-    `UPDATE customers SET name=:name,industry=:industry,status=:status,email=:email,phone=:phone,
-       city=:city,state=:state,credit_limit=:creditLimit,payment_terms=:paymentTerms
-     WHERE id=:id AND org_id=:org`,
-    { id: req.params.id, org: ORG_ID, name: String(body.name || '').trim(), industry: body.industry || null,
-      status, email: body.email || null, phone: body.phone || null, city: body.city || null,
-      state: body.state || null, creditLimit, paymentTerms: body.paymentTerms || 'Net 30' },
+  const rows = await query(
+    `SELECT c.*,u.full_name AS account_manager_name,
+            COALESCE((SELECT SUM(i.total_amount-i.amount_paid) FROM invoices i
+                      WHERE i.customer_id=c.id AND i.org_id=c.org_id
+                        AND i.status IN ('sent','partial','overdue')),0) AS accounts_receivable,
+            COALESCE((SELECT SUM(o.total_amount) FROM sales_orders o
+                      WHERE o.customer_id=c.id AND o.org_id=c.org_id
+                        AND o.status IN ('confirmed','picking','shipped')
+                        AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.order_id=o.id)),0) AS unbilled_order_value
+     FROM customers c LEFT JOIN users u ON u.id=c.account_manager_id
+     WHERE c.id=:id AND c.org_id=:org`,
+    { id: req.params.id, org: ORG_ID },
   )
-  if (!result.affectedRows) return res.status(404).json({ error: 'Customer not found' })
-  const rows = await query('SELECT c.*,u.full_name AS account_manager_name FROM customers c LEFT JOIN users u ON u.id=c.account_manager_id WHERE c.id=:id AND c.org_id=:org', { id: req.params.id, org: ORG_ID })
   res.json(mapCustomer(rows[0]))
 }))
 
@@ -433,28 +489,144 @@ router.post('/vendors', asyncHandler(async (req, res) => {
 router.get('/purchase-orders', asyncHandler(async (_req, res) => {
   const rows = await query(
     `SELECT po.*, v.name AS vendor_name,
+       creator.full_name AS created_by_name, approver.full_name AS approved_by_name,
+       rejector.full_name AS rejected_by_name,
        (SELECT COUNT(*) FROM purchase_order_lines pol WHERE pol.purchase_order_id=po.id) AS line_count
      FROM purchase_orders po JOIN vendors v ON v.id=po.vendor_id
+     LEFT JOIN users creator ON creator.id=po.created_by
+     LEFT JOIN users approver ON approver.id=po.approved_by
+     LEFT JOIN users rejector ON rejector.id=po.rejected_by
      WHERE po.org_id=:org ORDER BY po.created_at DESC`,
     { org: ORG_ID },
   )
   res.json(rows.map((row) => ({ id: row.id, poNo: row.po_no, vendorId: row.vendor_id,
     vendorName: row.vendor_name, warehouse: row.warehouse_code, status: row.status,
     orderDate: row.order_date, expectedDate: row.expected_date, subtotal: Number(row.subtotal),
+    createdBy: row.created_by_name, approvedBy: row.approved_by_name, approvedAt: row.approved_at,
+    rejectedBy: row.rejected_by_name, rejectedAt: row.rejected_at, approvalNote: row.approval_note,
     lineCount: Number(row.line_count) })))
 }))
 
 router.get('/purchase-orders/:id/lines', asyncHandler(async (req, res) => {
   const rows = await query(
-    `SELECT pol.*, p.sku, p.name AS product_name FROM purchase_order_lines pol
+    `SELECT pol.*, p.sku, p.name AS product_name,
+       GREATEST(pol.qty_received-COALESCE(billed.qty_invoiced,0),0) AS qty_available_to_invoice
+     FROM purchase_order_lines pol
      JOIN purchase_orders po ON po.id=pol.purchase_order_id
      JOIN products p ON p.id=pol.product_id
+     LEFT JOIN (SELECT purchase_order_line_id,SUM(quantity) AS qty_invoiced FROM vendor_invoice_lines GROUP BY purchase_order_line_id) billed
+       ON billed.purchase_order_line_id=pol.id
      WHERE pol.purchase_order_id=:id AND po.org_id=:org ORDER BY pol.line_no`,
     { id: req.params.id, org: ORG_ID },
   )
   res.json(rows.map((line) => ({ id: line.id, productId: line.product_id, sku: line.sku,
     productName: line.product_name, quantity: Number(line.quantity), qtyReceived: Number(line.qty_received),
+    qtyAvailableToInvoice: Number(line.qty_available_to_invoice),
     unitCost: Number(line.unit_cost), lineTotal: Number(line.line_total) })))
+}))
+
+router.get('/vendor-invoices', asyncHandler(async (_req, res) => {
+  const rows = await query(
+    `SELECT vi.*,v.name AS vendor_name,po.po_no,creator.full_name AS created_by_name
+     FROM vendor_invoices vi JOIN vendors v ON v.id=vi.vendor_id
+     JOIN purchase_orders po ON po.id=vi.purchase_order_id
+     JOIN users creator ON creator.id=vi.created_by
+     WHERE vi.org_id=:org ORDER BY vi.created_at DESC`, { org: ORG_ID })
+  res.json(rows.map((row) => ({ id: row.id, vendorName: row.vendor_name, vendorInvoiceNo: row.vendor_invoice_no,
+    purchaseOrderId: row.purchase_order_id, poNo: row.po_no, invoiceDate: row.invoice_date,
+    dueDate: row.due_date, subtotal: Number(row.subtotal), amountPaid: Number(row.amount_paid),
+    balanceDue: roundMoney(Number(row.subtotal) - Number(row.amount_paid)), status: row.status,
+    createdBy: row.created_by_name, createdAt: row.created_at })))
+}))
+
+router.post('/vendor-invoices', asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  const invoiceNo = String(body.vendorInvoiceNo || '').trim().slice(0, 64)
+  if (!invoiceNo || !body.purchaseOrderId) return res.status(400).json({ error: 'Enter the vendor invoice number and select a purchase order' })
+  if (!isDateOnly(body.invoiceDate) || !isDateOnly(body.dueDate) || body.dueDate < body.invoiceDate) {
+    return res.status(400).json({ error: 'Enter valid invoice and due dates; due date must be on or after invoice date' })
+  }
+  const requestedLines = Array.isArray(body.lines) ? body.lines : []
+  if (!requestedLines.length) return res.status(400).json({ error: 'Add at least one received purchase order line' })
+  const invoiceId = uuid()
+  const matched = await inTransaction(async (connection) => {
+    const [orders] = await connection.execute("SELECT * FROM purchase_orders WHERE id=:id AND org_id=:org AND status IN ('partially_received','received') AND approved_by IS NOT NULL FOR UPDATE", { id: body.purchaseOrderId, org: ORG_ID })
+    const order = orders[0]
+    if (!order) throw Object.assign(new Error('Select a partially or fully received purchase order'), { status: 409 })
+    const [duplicate] = await connection.execute('SELECT id FROM vendor_invoices WHERE org_id=:org AND vendor_id=:vendor AND vendor_invoice_no=:invoiceNo', { org: ORG_ID, vendor: order.vendor_id, invoiceNo })
+    if (duplicate.length) throw Object.assign(new Error('This vendor invoice number is already recorded for this vendor'), { status: 409 })
+    const [poLines] = await connection.execute('SELECT * FROM purchase_order_lines WHERE purchase_order_id=:po FOR UPDATE', { po: order.id })
+    const seen = new Set()
+    const resolved = []
+    let subtotal = 0
+    for (const requested of requestedLines) {
+      const line = poLines.find((candidate) => candidate.id === requested.poLineId)
+      if (!line) throw Object.assign(new Error('An invoice line does not belong to the selected purchase order'), { status: 400 })
+      if (seen.has(line.id)) throw Object.assign(new Error('A purchase order line can only be invoiced once per supplier invoice'), { status: 400 })
+      seen.add(line.id)
+      const quantity = positiveNumber(requested.quantity, 'Invoice quantity')
+      const [billedRows] = await connection.execute('SELECT COALESCE(SUM(quantity),0) AS qty_invoiced FROM vendor_invoice_lines WHERE purchase_order_line_id=:line', { line: line.id })
+      const available = Number(line.qty_received) - Number(billedRows[0].qty_invoiced)
+      if (quantity - available > 0.000001) throw Object.assign(new Error(`Invoice quantity exceeds received, uninvoiced quantity for ${line.line_no}`), { status: 409 })
+      const unitCost = Number(requested.unitCost)
+      if (!Number.isFinite(unitCost) || Math.abs(unitCost - Number(line.unit_cost)) > 0.01) {
+        throw Object.assign(new Error(`Invoice unit cost does not match the approved PO for line ${line.line_no}`), { status: 409 })
+      }
+      const lineTotal = roundMoney(quantity * unitCost)
+      subtotal = roundMoney(subtotal + lineTotal)
+      resolved.push({ poLine: line, quantity, unitCost, lineTotal })
+    }
+    await connection.execute(
+      `INSERT INTO vendor_invoices (id,org_id,vendor_id,purchase_order_id,vendor_invoice_no,invoice_date,due_date,subtotal,status,created_by)
+       VALUES (:id,:org,:vendor,:po,:invoiceNo,:invoiceDate,:dueDate,:subtotal,'matched',:actor)`,
+      { id: invoiceId, org: ORG_ID, vendor: order.vendor_id, po: order.id, invoiceNo,
+        invoiceDate: body.invoiceDate, dueDate: body.dueDate, subtotal, actor: req.user.sub },
+    )
+    for (const line of resolved) await connection.execute(
+      `INSERT INTO vendor_invoice_lines (id,vendor_invoice_id,purchase_order_line_id,quantity,unit_cost,line_total)
+       VALUES (:id,:invoice,:poLine,:quantity,:unitCost,:lineTotal)`,
+      { id: uuid(), invoice: invoiceId, poLine: line.poLine.id, quantity: line.quantity, unitCost: line.unitCost, lineTotal: line.lineTotal },
+    )
+    return { invoiceId, vendorId: order.vendor_id, poNo: order.po_no, subtotal }
+  })
+  const rows = await query(
+    `SELECT vi.*,v.name AS vendor_name,creator.full_name AS created_by_name FROM vendor_invoices vi
+     JOIN vendors v ON v.id=vi.vendor_id JOIN users creator ON creator.id=vi.created_by WHERE vi.id=:id`, { id: matched.invoiceId })
+  const row = rows[0]
+  res.status(201).json({ id: row.id, vendorName: row.vendor_name, vendorInvoiceNo: row.vendor_invoice_no,
+    purchaseOrderId: row.purchase_order_id, poNo: matched.poNo, invoiceDate: row.invoice_date,
+    dueDate: row.due_date, subtotal: Number(row.subtotal), amountPaid: 0, balanceDue: Number(row.subtotal),
+    status: row.status, createdBy: row.created_by_name, createdAt: row.created_at })
+}))
+
+router.patch('/vendor-invoices/:id/pay', asyncHandler(async (req, res) => {
+  const invoice = await inTransaction(async (connection) => {
+    const [invoices] = await connection.execute('SELECT * FROM vendor_invoices WHERE id=:id AND org_id=:org FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    const row = invoices[0]
+    if (!row) throw Object.assign(new Error('Vendor invoice not found'), { status: 404 })
+    if (!['matched', 'partial_paid'].includes(row.status)) throw Object.assign(new Error('This vendor invoice cannot accept a payment'), { status: 409 })
+    const amount = roundMoney(positiveNumber(req.body?.amount, 'Payment amount'))
+    if (amount < 0.01) throw Object.assign(new Error('Payment amount must be at least 0.01'), { status: 400 })
+    const balance = roundMoney(Number(row.subtotal) - Number(row.amount_paid))
+    if (amount - balance > 0.001) throw Object.assign(new Error('Payment cannot exceed the remaining invoice balance'), { status: 409 })
+    const method = String(req.body?.method || '')
+    if (!['bank_transfer', 'check', 'card', 'cash', 'other'].includes(method)) throw Object.assign(new Error('Choose a supported payment method'), { status: 400 })
+    await connection.execute('INSERT INTO vendor_payments (id,vendor_invoice_id,amount,method,reference,created_by) VALUES (:id,:invoice,:amount,:method,:reference,:actor)',
+      { id: uuid(), invoice: row.id, amount, method, reference: String(req.body?.reference || '').trim().slice(0, 120) || null, actor: req.user.sub })
+    const nextPaid = roundMoney(Number(row.amount_paid) + amount)
+    const nextStatus = nextPaid >= Number(row.subtotal) ? 'paid' : 'partial_paid'
+    await connection.execute('UPDATE vendor_invoices SET amount_paid=:paid,status=:status WHERE id=:id', { paid: nextPaid, status: nextStatus, id: row.id })
+    return { ...row, amount_paid: nextPaid, status: nextStatus }
+  })
+  const rows = await query(
+    `SELECT vi.*,v.name AS vendor_name,po.po_no,creator.full_name AS created_by_name FROM vendor_invoices vi
+     JOIN vendors v ON v.id=vi.vendor_id JOIN purchase_orders po ON po.id=vi.purchase_order_id
+     JOIN users creator ON creator.id=vi.created_by WHERE vi.id=:id`, { id: invoice.id })
+  const row = rows[0]
+  res.json({ id: row.id, vendorName: row.vendor_name, vendorInvoiceNo: row.vendor_invoice_no,
+    purchaseOrderId: row.purchase_order_id, poNo: row.po_no, invoiceDate: row.invoice_date, dueDate: row.due_date,
+    subtotal: Number(row.subtotal), amountPaid: Number(row.amount_paid), balanceDue: roundMoney(Number(row.subtotal) - Number(row.amount_paid)),
+    status: row.status, createdBy: row.created_by_name, createdAt: row.created_at })
 }))
 
 router.post('/purchase-orders', asyncHandler(async (req, res) => {
@@ -482,10 +654,10 @@ router.post('/purchase-orders', asyncHandler(async (req, res) => {
       resolved.push({ product, quantity, unitCost, lineTotal, lineNo: index + 1 })
     }
     await connection.execute(
-      `INSERT INTO purchase_orders (id,org_id,po_no,vendor_id,warehouse_code,status,order_date,expected_date,subtotal)
-       VALUES (:id,:org,:poNo,:vendor,:warehouse,'ordered',:orderDate,:expectedDate,:subtotal)`,
+      `INSERT INTO purchase_orders (id,org_id,po_no,vendor_id,warehouse_code,status,order_date,expected_date,subtotal,created_by)
+       VALUES (:id,:org,:poNo,:vendor,:warehouse,'awaiting_approval',:orderDate,:expectedDate,:subtotal,:createdBy)`,
       { id, org: ORG_ID, poNo, vendor: body.vendorId, warehouse: body.warehouse || 'WH-WEST',
-        orderDate: new Date().toISOString().slice(0, 10), expectedDate: body.expectedDate || null, subtotal },
+        orderDate: new Date().toISOString().slice(0, 10), expectedDate: body.expectedDate || null, subtotal, createdBy: req.user.sub },
     )
     for (const line of resolved) await connection.execute(
       `INSERT INTO purchase_order_lines (id,purchase_order_id,line_no,product_id,quantity,unit_cost,line_total)
@@ -501,6 +673,40 @@ router.post('/purchase-orders', asyncHandler(async (req, res) => {
     expectedDate: row.expected_date, subtotal: Number(row.subtotal), lineCount: lines.length })
 }))
 
+router.patch('/purchase-orders/:id/approval', asyncHandler(async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Only an ERP administrator can approve purchase orders' })
+  const decision = req.body?.decision
+  const note = String(req.body?.note || '').trim().slice(0, 1000)
+  if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Choose approve or reject' })
+  if (decision === 'reject' && note.length < 5) return res.status(400).json({ error: 'Provide a rejection reason (at least 5 characters)' })
+  const id = req.params.id
+  await inTransaction(async (connection) => {
+    const [orders] = await connection.execute('SELECT * FROM purchase_orders WHERE id=:id AND org_id=:org FOR UPDATE', { id, org: ORG_ID })
+    const order = orders[0]
+    if (!order) throw Object.assign(new Error('Purchase order not found'), { status: 404 })
+    if (order.status !== 'awaiting_approval') throw Object.assign(new Error('This purchase order is no longer awaiting approval'), { status: 409 })
+    if (order.created_by === req.user.sub) throw Object.assign(new Error('The PO creator cannot approve or reject their own purchase order'), { status: 403 })
+    if (decision === 'approve') {
+      await connection.execute("UPDATE purchase_orders SET status='ordered',approved_by=:actor,approved_at=CURRENT_TIMESTAMP(3),approval_note=:note WHERE id=:id", { actor: req.user.sub, note: note || null, id })
+    } else {
+      await connection.execute("UPDATE purchase_orders SET status='rejected',rejected_by=:actor,rejected_at=CURRENT_TIMESTAMP(3),approval_note=:note WHERE id=:id", { actor: req.user.sub, note, id })
+    }
+  })
+  const rows = await query(
+    `SELECT po.*,v.name AS vendor_name,creator.full_name AS created_by_name,
+            approver.full_name AS approved_by_name,rejector.full_name AS rejected_by_name,
+            (SELECT COUNT(*) FROM purchase_order_lines pol WHERE pol.purchase_order_id=po.id) AS line_count
+     FROM purchase_orders po JOIN vendors v ON v.id=po.vendor_id
+     LEFT JOIN users creator ON creator.id=po.created_by LEFT JOIN users approver ON approver.id=po.approved_by
+     LEFT JOIN users rejector ON rejector.id=po.rejected_by WHERE po.id=:id AND po.org_id=:org`, { id, org: ORG_ID })
+  const row = rows[0]
+  res.json({ id: row.id, poNo: row.po_no, vendorId: row.vendor_id, vendorName: row.vendor_name,
+    warehouse: row.warehouse_code, status: row.status, orderDate: row.order_date, expectedDate: row.expected_date,
+    subtotal: Number(row.subtotal), lineCount: Number(row.line_count), createdBy: row.created_by_name,
+    approvedBy: row.approved_by_name, approvedAt: row.approved_at, rejectedBy: row.rejected_by_name,
+    rejectedAt: row.rejected_at, approvalNote: row.approval_note })
+}))
+
 router.post('/purchase-orders/:id/receive', asyncHandler(async (req, res) => {
   const received = await inTransaction(async (connection) => {
     const [orders] = await connection.execute('SELECT * FROM purchase_orders WHERE id=:id AND org_id=:org FOR UPDATE', { id: req.params.id, org: ORG_ID })
@@ -510,16 +716,26 @@ router.post('/purchase-orders/:id/receive', asyncHandler(async (req, res) => {
     const [warehouse] = await connection.execute('SELECT id FROM warehouses WHERE org_id=:org AND code=:code', { org: ORG_ID, code: order.warehouse_code })
     if (!warehouse[0]) throw Object.assign(new Error('Purchase order warehouse not found'), { status: 400 })
     const [lines] = await connection.execute('SELECT * FROM purchase_order_lines WHERE purchase_order_id=:id FOR UPDATE', { id: order.id })
-    let remaining = 0
-    for (const line of lines) {
-      const qty = Number(line.quantity) - Number(line.qty_received)
-      if (qty <= 0) continue
-      remaining += qty
+    const requestedLines = req.body?.lines
+    if (!Array.isArray(requestedLines) || requestedLines.length === 0) {
+      throw Object.assign(new Error('Enter a receipt quantity for at least one purchase order line'), { status: 400 })
+    }
+    const seenLineIds = new Set()
+    let quantityReceived = 0
+    for (const requested of requestedLines) {
+      const line = lines.find((candidate) => candidate.id === requested.lineId)
+      if (!line) throw Object.assign(new Error('A selected line does not belong to this purchase order'), { status: 400 })
+      if (seenLineIds.has(line.id)) throw Object.assign(new Error('A purchase order line can only be received once per submission'), { status: 400 })
+      seenLineIds.add(line.id)
+      const qty = positiveNumber(requested.quantity, 'Receipt quantity')
+      const remaining = Number(line.quantity) - Number(line.qty_received)
+      if (qty - remaining > 0.000001) throw Object.assign(new Error(`Receipt quantity exceeds the remaining quantity for line ${line.line_no}`), { status: 409 })
+      quantityReceived += qty
       await connection.execute('UPDATE products SET qty_on_hand=qty_on_hand+:qty, unit_cost=:cost WHERE id=:id', { qty, cost: line.unit_cost, id: line.product_id })
       const [balances] = await connection.execute('SELECT id FROM inventory_balances WHERE product_id=:product AND warehouse_id=:warehouse FOR UPDATE', { product: line.product_id, warehouse: warehouse[0].id })
       if (balances[0]) await connection.execute('UPDATE inventory_balances SET qty_on_hand=qty_on_hand+:qty WHERE id=:id', { qty, id: balances[0].id })
       else await connection.execute('INSERT INTO inventory_balances (id,product_id,warehouse_id,qty_on_hand,qty_reserved) VALUES (:id,:product,:warehouse,:qty,0)', { id: uuid(), product: line.product_id, warehouse: warehouse[0].id, qty })
-      await connection.execute('UPDATE purchase_order_lines SET qty_received=quantity WHERE id=:id', { id: line.id })
+      await connection.execute('UPDATE purchase_order_lines SET qty_received=qty_received+:qty WHERE id=:id', { qty, id: line.id })
       await connection.execute(
         `INSERT INTO inventory_transactions (id,org_id,product_id,warehouse_id,txn_type,quantity,reference_type,reference_id,notes)
          VALUES (:id,:org,:product,:warehouse,'receipt',:quantity,'purchase_order',:po,:notes)`,
@@ -527,10 +743,12 @@ router.post('/purchase-orders/:id/receive', asyncHandler(async (req, res) => {
           quantity: qty, po: order.id, notes: order.po_no },
       )
     }
-    await connection.execute("UPDATE purchase_orders SET status='received' WHERE id=:id", { id: order.id })
-    return remaining
+    const [totals] = await connection.execute('SELECT SUM(quantity) AS ordered_qty,SUM(qty_received) AS received_qty FROM purchase_order_lines WHERE purchase_order_id=:id', { id: order.id })
+    const nextStatus = Number(totals[0].received_qty) + 0.000001 >= Number(totals[0].ordered_qty) ? 'received' : 'partially_received'
+    await connection.execute('UPDATE purchase_orders SET status=:status WHERE id=:id', { status: nextStatus, id: order.id })
+    return { quantityReceived, status: nextStatus }
   })
-  res.json({ status: 'received', quantityReceived: received })
+  res.json(received)
 }))
 
 // ---- Orders ----
@@ -564,7 +782,12 @@ router.get(
 router.post('/orders/:id/invoice', asyncHandler(async (req, res) => {
   const invoiceId = uuid()
   await inTransaction(async (connection) => {
-    const [orders] = await connection.execute('SELECT * FROM sales_orders WHERE id=:id AND org_id=:org FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    const [orders] = await connection.execute(
+      `SELECT o.*,c.payment_terms FROM sales_orders o
+       JOIN customers c ON c.id=o.customer_id
+       WHERE o.id=:id AND o.org_id=:org FOR UPDATE`,
+      { id: req.params.id, org: ORG_ID },
+    )
     const order = orders[0]
     if (!order) throw Object.assign(new Error('Order not found'), { status: 404 })
     if (!['shipped', 'delivered'].includes(order.status)) throw Object.assign(new Error('Only shipped orders can be invoiced'), { status: 409 })
@@ -574,25 +797,32 @@ router.post('/orders/:id/invoice', asyncHandler(async (req, res) => {
     const [count] = await connection.execute('SELECT COUNT(*) AS c FROM invoices WHERE org_id=:org', { org: ORG_ID })
     const invoiceNo = `INV-${3101 + Number(count[0].c)}`
     const today = new Date().toISOString().slice(0, 10)
-    const dueDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+    const dueDate = invoiceDueDate(order.payment_terms)
+    const taxAmount = roundMoney(Number(order.tax_amount))
+    const taxRate = Number(order.subtotal) > 0 ? taxAmount / Number(order.subtotal) * 100 : 0
+    const invoiceTotal = roundMoney(Number(order.total_amount))
     await connection.execute(
       `INSERT INTO invoices (id,org_id,invoice_no,customer_id,order_id,order_no,status,invoice_date,due_date,subtotal,tax_amount,total_amount,amount_paid)
        VALUES (:id,:org,:invoiceNo,:customer,:orderId,:orderNo,'sent',:invoiceDate,:dueDate,:subtotal,:tax,:total,0)`,
       { id: invoiceId, org: ORG_ID, invoiceNo, customer: order.customer_id, orderId: order.id, orderNo: order.order_no,
-        invoiceDate: today, dueDate, subtotal: order.subtotal, tax: order.tax_amount,
-        total: Number(order.subtotal) + Number(order.tax_amount) + Number(order.shipping_amount) },
+        invoiceDate: today, dueDate, subtotal: order.subtotal, tax: taxAmount,
+        total: invoiceTotal },
     )
     for (const line of lines) await connection.execute(
       `INSERT INTO invoice_lines (id,invoice_id,line_no,product_id,description,quantity,unit_price,tax_rate,line_total)
-       VALUES (:id,:invoice,:lineNo,:product,:description,:quantity,:price,8,:total)`,
+       VALUES (:id,:invoice,:lineNo,:product,:description,:quantity,:price,:taxRate,:total)`,
       { id: uuid(), invoice: invoiceId, lineNo: line.line_no, product: line.product_id,
-        description: line.product_name, quantity: line.quantity, price: line.unit_price, total: line.line_total },
+        description: line.product_name, quantity: line.quantity, price: line.unit_price, taxRate, total: line.line_total },
     )
     if (Number(order.shipping_amount) > 0) await connection.execute(
       `INSERT INTO invoice_lines (id,invoice_id,line_no,description,quantity,unit_price,tax_rate,line_total)
        VALUES (:id,:invoice,:lineNo,'Shipping',1,:price,0,:total)`,
       { id: uuid(), invoice: invoiceId, lineNo: lines.length + 1,
         price: order.shipping_amount, total: order.shipping_amount },
+    )
+    await connection.execute(
+      'UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:customer AND org_id=:org',
+      { amount: invoiceTotal, customer: order.customer_id, org: ORG_ID },
     )
   })
   const rows = await query('SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=:id AND i.org_id=:org', { id: invoiceId, org: ORG_ID })
@@ -605,6 +835,7 @@ router.post(
     const body = req.body ?? {}
     const lines = Array.isArray(body.lines) ? body.lines : []
     if (!body.customerId || lines.length === 0) return res.status(400).json({ error: 'Choose a customer and at least one order line' })
+    if (body.requestedDate && !isDateOnly(body.requestedDate)) return res.status(400).json({ error: 'Requested date must be a valid date' })
     for (const line of lines) {
       positiveNumber(line.quantity, 'Line quantity')
       if (!line.productId) return res.status(400).json({ error: 'Each order line must have a product' })
@@ -613,11 +844,23 @@ router.post(
     await inTransaction(async (connection) => {
       const [countRows] = await connection.execute('SELECT COUNT(*) AS c FROM sales_orders WHERE org_id = :org', { org: ORG_ID })
       const orderNo = body.orderNo || `SO-${24081 + Number(countRows[0].c)}`
+      const [customers] = await connection.execute(
+        'SELECT status FROM customers WHERE id=:id AND org_id=:org FOR UPDATE',
+        { id: body.customerId, org: ORG_ID },
+      )
+      if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 404 })
+      if (customers[0].status !== 'active') throw Object.assign(new Error('Only active customers can be selected for a sales order'), { status: 409 })
+      const warehouseCode = String(body.warehouse || 'WH-WEST')
+      const [warehouses] = await connection.execute(
+        'SELECT code FROM warehouses WHERE org_id=:org AND code=:code AND is_active=1 LIMIT 1',
+        { org: ORG_ID, code: warehouseCode },
+      )
+      if (!warehouses[0]) throw Object.assign(new Error('Choose an active warehouse'), { status: 400 })
       let subtotal = 0
       const resolvedLines = []
       for (const [index, line] of lines.entries()) {
         const [products] = await connection.execute(
-          'SELECT * FROM products WHERE id = :id AND org_id = :org FOR UPDATE',
+          'SELECT * FROM products WHERE id = :id AND org_id = :org AND is_active=1 FOR UPDATE',
           { id: line.productId, org: ORG_ID },
         )
         const product = products[0]
@@ -629,7 +872,9 @@ router.post(
         subtotal += lineTotal
         resolvedLines.push({ product, quantity, unitPrice, lineTotal, lineNo: index + 1 })
       }
-      const taxAmount = Math.round(subtotal * 0.08 * 100) / 100
+      subtotal = roundMoney(subtotal)
+      const taxRate = salesTaxRatePercent()
+      const taxAmount = roundMoney(subtotal * taxRate / 100)
       const shippingAmount = Number(body.shippingAmount || 0)
       if (!Number.isFinite(shippingAmount) || shippingAmount < 0) throw Object.assign(new Error('Shipping cannot be negative'), { status: 400 })
       await connection.execute(
@@ -637,10 +882,11 @@ router.post(
          (id, org_id, order_no, customer_id, status, order_date, requested_date, warehouse_code,
           subtotal, tax_amount, shipping_amount, total_amount, sales_rep, line_count)
          VALUES (:id, :org, :orderNo, :customerId, 'draft', :orderDate, :requestedDate, :warehouse,
-          :subtotal, :taxAmount, :shippingAmount, :totalAmount, 'Sam Rivera', :lineCount)`,
+          :subtotal, :taxAmount, :shippingAmount, :totalAmount, :salesRep, :lineCount)`,
         { id, org: ORG_ID, orderNo, customerId: body.customerId, orderDate: new Date().toISOString().slice(0, 10),
-          requestedDate: body.requestedDate || null, warehouse: body.warehouse || 'WH-WEST', subtotal, taxAmount,
-          shippingAmount, totalAmount: subtotal + taxAmount + shippingAmount, lineCount: resolvedLines.length },
+          requestedDate: body.requestedDate || null, warehouse: warehouseCode, subtotal, taxAmount,
+          shippingAmount: roundMoney(shippingAmount), totalAmount: roundMoney(subtotal + taxAmount + shippingAmount),
+          salesRep: req.user.email, lineCount: resolvedLines.length },
       )
       for (const line of resolvedLines) {
         await connection.execute(
@@ -651,6 +897,7 @@ router.post(
             name: line.product.name, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal },
         )
       }
+      await refreshCustomerOpenOrders(connection, body.customerId)
     })
 
     const rows = await query(
@@ -665,10 +912,31 @@ router.post(
 
 router.patch('/orders/:id/confirm', asyncHandler(async (req, res) => {
   await inTransaction(async (connection) => {
-    const [orders] = await connection.execute('SELECT * FROM sales_orders WHERE id = :id AND org_id = :org FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    const [orders] = await connection.execute(
+      `SELECT o.*,c.status AS customer_status,c.credit_limit
+       FROM sales_orders o JOIN customers c ON c.id=o.customer_id
+       WHERE o.id=:id AND o.org_id=:org FOR UPDATE`,
+      { id: req.params.id, org: ORG_ID },
+    )
     const order = orders[0]
     if (!order) throw Object.assign(new Error('Order not found'), { status: 404 })
     if (order.status !== 'draft') throw Object.assign(new Error('Only draft orders can be confirmed'), { status: 409 })
+    if (order.customer_status !== 'active') throw Object.assign(new Error('The customer must be active before confirming this order'), { status: 409 })
+    const [receivables] = await connection.execute(
+      `SELECT COALESCE(SUM(total_amount-amount_paid),0) AS total
+       FROM invoices WHERE customer_id=:customer AND org_id=:org AND status IN ('sent','partial','overdue')`,
+      { customer: order.customer_id, org: ORG_ID },
+    )
+    const [unbilledOrders] = await connection.execute(
+      `SELECT COALESCE(SUM(o.total_amount),0) AS total FROM sales_orders o
+       WHERE o.customer_id=:customer AND o.org_id=:org AND o.status IN ('confirmed','picking','shipped')
+         AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.order_id=o.id)`,
+      { customer: order.customer_id, org: ORG_ID },
+    )
+    const creditExposure = Number(receivables[0].total) + Number(unbilledOrders[0].total) + Number(order.total_amount)
+    if (creditExposure > Number(order.credit_limit)) {
+      throw Object.assign(new Error(`Order exceeds the customer's credit limit. Exposure would be ${creditExposure.toFixed(2)} against ${Number(order.credit_limit).toFixed(2)}.`), { status: 409 })
+    }
     const [lines] = await connection.execute('SELECT * FROM sales_order_lines WHERE order_id = :id FOR UPDATE', { id: order.id })
     if (!lines.length) throw Object.assign(new Error('Order has no lines'), { status: 400 })
     const [warehouses] = await connection.execute('SELECT id FROM warehouses WHERE org_id=:org AND code=:code LIMIT 1', { org: ORG_ID, code: order.warehouse_code })
@@ -685,6 +953,46 @@ router.patch('/orders/:id/confirm', asyncHandler(async (req, res) => {
     await connection.execute("UPDATE sales_orders SET status = 'confirmed' WHERE id = :id", { id: order.id })
   })
   const rows = await query('SELECT o.*, c.name AS customer_name FROM sales_orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=:id', { id: req.params.id })
+  res.json(mapOrder(rows[0]))
+}))
+
+router.patch('/orders/:id/cancel', asyncHandler(async (req, res) => {
+  await inTransaction(async (connection) => {
+    const [orders] = await connection.execute(
+      'SELECT * FROM sales_orders WHERE id=:id AND org_id=:org FOR UPDATE',
+      { id: req.params.id, org: ORG_ID },
+    )
+    const order = orders[0]
+    if (!order) throw Object.assign(new Error('Order not found'), { status: 404 })
+    if (!['draft', 'confirmed', 'picking'].includes(order.status)) {
+      throw Object.assign(new Error('Only draft or unshipped orders can be cancelled'), { status: 409 })
+    }
+    if (['confirmed', 'picking'].includes(order.status)) {
+      const [lines] = await connection.execute('SELECT * FROM sales_order_lines WHERE order_id=:id FOR UPDATE', { id: order.id })
+      const [warehouses] = await connection.execute(
+        'SELECT id FROM warehouses WHERE org_id=:org AND code=:code LIMIT 1',
+        { org: ORG_ID, code: order.warehouse_code },
+      )
+      if (!warehouses[0]) throw Object.assign(new Error('Order warehouse not found'), { status: 400 })
+      for (const line of lines) {
+        const remaining = Number(line.quantity) - Number(line.qty_shipped)
+        if (remaining <= 0) continue
+        const [balances] = await connection.execute(
+          'SELECT * FROM inventory_balances WHERE product_id=:product AND warehouse_id=:warehouse FOR UPDATE',
+          { product: line.product_id, warehouse: warehouses[0].id },
+        )
+        const balance = balances[0]
+        if (!balance || Number(balance.qty_reserved) < remaining) {
+          throw Object.assign(new Error(`Reserved stock could not be released for ${line.sku}`), { status: 409 })
+        }
+        await connection.execute('UPDATE inventory_balances SET qty_reserved=qty_reserved-:qty WHERE id=:id', { qty: remaining, id: balance.id })
+        await connection.execute('UPDATE products SET qty_reserved=GREATEST(0,qty_reserved-:qty) WHERE id=:id', { qty: remaining, id: line.product_id })
+      }
+    }
+    await connection.execute("UPDATE sales_orders SET status='cancelled' WHERE id=:id", { id: order.id })
+    await refreshCustomerOpenOrders(connection, order.customer_id)
+  })
+  const rows = await query('SELECT o.*,c.name AS customer_name FROM sales_orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=:id AND o.org_id=:org', { id: req.params.id, org: ORG_ID })
   res.json(mapOrder(rows[0]))
 }))
 
@@ -717,6 +1025,7 @@ router.patch('/orders/:id/ship', asyncHandler(async (req, res) => {
       )
     }
     await connection.execute("UPDATE sales_orders SET status='shipped' WHERE id=:id", { id: order.id })
+    await refreshCustomerOpenOrders(connection, order.customer_id)
   })
   const rows = await query('SELECT o.*, c.name AS customer_name FROM sales_orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=:id', { id: req.params.id })
   res.json(mapOrder(rows[0]))
@@ -748,29 +1057,35 @@ router.post(
       org: ORG_ID,
     })
     const invoiceNo = body.invoiceNo || `INV-${3100 + Number(countRows[0].c) + 1}`
-    const subtotal = Number(body.subtotal || body.totalAmount || 0)
+    const subtotal = roundMoney(Number(body.subtotal || body.totalAmount || 0))
     if (!Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: 'Invoice amount must be greater than zero' })
-    const taxAmount = subtotal * 0.08
-    const totalAmount = subtotal + taxAmount
+    const taxRate = salesTaxRatePercent()
+    const taxAmount = roundMoney(subtotal * taxRate / 100)
+    const totalAmount = roundMoney(subtotal + taxAmount)
     const today = new Date().toISOString().slice(0, 10)
+    if (body.dueDate && !isDateOnly(body.dueDate)) return res.status(400).json({ error: 'Due date must be a valid date' })
 
     await inTransaction(async (connection) => {
-      const [customers] = await connection.execute('SELECT id FROM customers WHERE id=:id AND org_id=:org', { id: body.customerId, org: ORG_ID })
+      const [customers] = await connection.execute('SELECT id,payment_terms FROM customers WHERE id=:id AND org_id=:org FOR UPDATE', { id: body.customerId, org: ORG_ID })
       if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 404 })
+      const dueDate = body.dueDate || invoiceDueDate(customers[0].payment_terms)
       await connection.execute(
         `INSERT INTO invoices
          (id, org_id, invoice_no, customer_id, status, invoice_date, due_date,
           subtotal, tax_amount, total_amount, amount_paid)
-         VALUES (:id, :org, :invoiceNo, :customerId, 'draft', :invoiceDate, :dueDate,
+         VALUES (:id, :org, :invoiceNo, :customerId, 'sent', :invoiceDate, :dueDate,
           :subtotal, :taxAmount, :totalAmount, 0)`,
         { id, org: ORG_ID, invoiceNo, customerId: body.customerId, invoiceDate: today,
-          dueDate: body.dueDate || today, subtotal, taxAmount, totalAmount },
+          dueDate, subtotal, taxAmount, totalAmount },
       )
       await connection.execute(
         `INSERT INTO invoice_lines (id,invoice_id,line_no,description,quantity,unit_price,tax_rate,line_total)
-         VALUES (:id,:invoice,1,:description,1,:price,8,:total)`,
-        { id: uuid(), invoice: id, description: String(body.description || 'Professional services').slice(0, 255), price: subtotal, total: subtotal },
+         VALUES (:id,:invoice,1,:description,1,:price,:taxRate,:total)`,
+        { id: uuid(), invoice: id, description: String(body.description || 'Professional services').slice(0, 255), price: subtotal, taxRate, total: subtotal },
       )
+      await connection.execute('UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:id AND org_id=:org', {
+        amount: totalAmount, id: body.customerId, org: ORG_ID,
+      })
     })
 
     const rows = await query(
@@ -783,10 +1098,30 @@ router.post(
   }),
 )
 
+router.patch('/invoices/:id/issue', asyncHandler(async (req, res) => {
+  await inTransaction(async (connection) => {
+    const [invoices] = await connection.execute(
+      'SELECT id,status FROM invoices WHERE id=:id AND org_id=:org FOR UPDATE',
+      { id: req.params.id, org: ORG_ID },
+    )
+    const invoice = invoices[0]
+    if (!invoice) throw Object.assign(new Error('Invoice not found'), { status: 404 })
+    if (invoice.status !== 'draft') throw Object.assign(new Error('Only draft invoices can be issued'), { status: 409 })
+    await connection.execute("UPDATE invoices SET status='sent' WHERE id=:id", { id: invoice.id })
+  })
+  const rows = await query(
+    'SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=:id AND i.org_id=:org',
+    { id: req.params.id, org: ORG_ID },
+  )
+  res.json(mapInvoice(rows[0]))
+}))
+
 router.patch(
   '/invoices/:id/pay',
   asyncHandler(async (req, res) => {
-    const amount = positiveNumber(req.body?.amount, 'Payment amount')
+    const rawAmount = positiveNumber(req.body?.amount, 'Payment amount')
+    const amount = roundMoney(rawAmount)
+    if (amount <= 0) return res.status(400).json({ error: 'Payment amount must be at least one cent' })
     const method = String(req.body?.method || '').trim()
     if (!['cash', 'check', 'bank_transfer', 'card', 'other'].includes(method)) {
       return res.status(400).json({ error: 'Choose a valid payment method' })
@@ -798,6 +1133,8 @@ router.patch(
       )
       const invoice = invoices[0]
       if (!invoice) throw Object.assign(new Error('Invoice not found'), { status: 404 })
+      if (!['sent', 'partial', 'overdue'].includes(invoice.status)) throw Object.assign(new Error('Only issued invoices can receive payments'), { status: 409 })
+      if (req.body?.paymentDate && !isDateOnly(req.body.paymentDate)) throw Object.assign(new Error('Payment date must be a valid date'), { status: 400 })
       const balance = Number(invoice.total_amount) - Number(invoice.amount_paid)
       if (amount > balance) throw Object.assign(new Error('Payment exceeds the invoice balance'), { status: 400 })
       const paymentNo = `PAY-${uuid().slice(0, 8).toUpperCase()}`

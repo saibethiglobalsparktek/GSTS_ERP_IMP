@@ -9,6 +9,7 @@ import type {
   OrderLine,
   PurchaseOrder,
   PurchaseOrderLine,
+  VendorInvoice,
   Product,
   SalesOrder,
   ServiceContract,
@@ -79,6 +80,7 @@ export const api = {
   getInvoices: () => request<Invoice[]>('/invoices'),
   createInvoice: (body: Record<string, unknown>) =>
     request<Invoice>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  issueInvoice: (id: string) => request<Invoice>(`/invoices/${id}/issue`, { method: 'PATCH' }),
   payInvoice: (id: string, body: { amount: number; method: string; reference?: string }) =>
     request<Invoice>(`/invoices/${id}/pay`, { method: 'PATCH', body: JSON.stringify(body) }),
 
@@ -119,10 +121,19 @@ export const api = {
   getPurchaseOrderLines: (id: string) => request<PurchaseOrderLine[]>(`/purchase-orders/${id}/lines`),
   createPurchaseOrder: (body: Record<string, unknown>) =>
     request<PurchaseOrder>('/purchase-orders', { method: 'POST', body: JSON.stringify(body) }),
-  receivePurchaseOrder: (id: string) =>
-    request<{ status: string; quantityReceived: number }>(`/purchase-orders/${id}/receive`, { method: 'POST' }),
+  receivePurchaseOrder: (id: string, lines: { lineId: string; quantity: number }[]) =>
+    request<{ status: string; quantityReceived: number }>(`/purchase-orders/${id}/receive`, { method: 'POST', body: JSON.stringify({ lines }) }),
+  reviewPurchaseOrder: (id: string, decision: 'approve' | 'reject', note = '') =>
+    request<PurchaseOrder>(`/purchase-orders/${id}/approval`, { method: 'PATCH', body: JSON.stringify({ decision, note }) }),
+  getVendorInvoices: () => request<VendorInvoice[]>('/vendor-invoices'),
+  createVendorInvoice: (body: Record<string, unknown>) =>
+    request<VendorInvoice>('/vendor-invoices', { method: 'POST', body: JSON.stringify(body) }),
+  payVendorInvoice: (id: string, body: { amount: number; method: string; reference?: string }) =>
+    request<VendorInvoice>(`/vendor-invoices/${id}/pay`, { method: 'PATCH', body: JSON.stringify(body) }),
   confirmOrder: (id: string) =>
     request<SalesOrder>(`/orders/${id}/confirm`, { method: 'PATCH' }),
+  cancelOrder: (id: string) =>
+    request<SalesOrder>(`/orders/${id}/cancel`, { method: 'PATCH' }),
   shipOrder: (id: string) =>
     request<SalesOrder>(`/orders/${id}/ship`, { method: 'PATCH' }),
   invoiceOrder: (id: string) =>

@@ -36,7 +36,9 @@ export function Invoices() {
         ])
         setRows(invoiceRows)
         setCustomers(customerRows)
-        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '' }))
+        const paymentTerms = customerRows[0]?.paymentTerms || 'Net 30'
+        const days = Number(paymentTerms.match(/\d+/)?.[0] || 0)
+        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '', dueDate: dateInputValue(days) }))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load invoices')
       }
@@ -83,6 +85,16 @@ export function Invoices() {
       setPaymentInvoice(null); setPaymentAmount(''); setPaymentReference(''); setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to record payment')
+    }
+  }
+
+  async function issueInvoice(invoice: Invoice) {
+    try {
+      const updated = await api.issueInvoice(invoice.id)
+      setRows((current) => current.map((row) => row.id === updated.id ? updated : row))
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to issue invoice')
     }
   }
 
@@ -160,7 +172,8 @@ export function Invoices() {
                     <StatusBadge value={inv.status} />
                   </td>
                   <td>
-                    {inv.status !== 'paid' && inv.status !== 'void' ? (
+                    {inv.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void issueInvoice(inv)}>Issue invoice</button> : null}
+                    {['sent', 'partial', 'overdue'].includes(inv.status) ? (
                       <button
                         className="btn btn-secondary"
                         type="button"
@@ -187,7 +200,7 @@ export function Invoices() {
               Cancel
             </button>
             <button className="btn btn-primary" type="button" onClick={() => void createInvoice()}>
-              Save draft
+              Create invoice
             </button>
           </>
         }
@@ -197,7 +210,12 @@ export function Invoices() {
             <label>Customer</label>
             <select
               value={form.customerId}
-              onChange={(e) => setForm({ ...form, customerId: e.target.value })}
+              onChange={(e) => {
+                const customerId = e.target.value
+                const terms = customers.find((customer) => customer.id === customerId)?.paymentTerms || 'Net 30'
+                const days = Number(terms.match(/\d+/)?.[0] || 0)
+                setForm({ ...form, customerId, dueDate: dateInputValue(days) })
+              }}
             >
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>

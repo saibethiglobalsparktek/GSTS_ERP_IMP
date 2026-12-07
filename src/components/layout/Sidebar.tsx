@@ -9,6 +9,7 @@ import {
   HardDrive,
   LayoutDashboard,
   PackageSearch,
+  Receipt,
   ShoppingCart,
   Users,
   UserCog,
@@ -24,20 +25,21 @@ type NavItem = {
 
 const sections: { label: string; items: NavItem[] }[] = [
   {
-    label: 'Overview',
-    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }],
+    label: 'Work area',
+    items: [{ to: '/', label: 'Home dashboard', icon: LayoutDashboard, end: true }],
   },
   {
-    label: 'Operations',
+    label: 'Supply chain & finance',
     items: [
       { to: '/inventory', label: 'Inventory', icon: Boxes },
       { to: '/purchasing', label: 'Purchasing', icon: ShoppingCart },
       { to: '/orders', label: 'Orders', icon: ClipboardList },
       { to: '/invoices', label: 'Invoices', icon: FileText },
+      { to: '/payables', label: 'Accounts Payable', icon: Receipt },
     ],
   },
   {
-    label: 'CRM & Service',
+    label: 'Customer operations',
     items: [
       { to: '/customers', label: 'Customers', icon: Users },
       { to: '/field-services', label: 'Field Services', icon: Wrench },
@@ -60,9 +62,15 @@ export function Sidebar() {
       <div className="brand">
         <div className="brand-mark">F</div>
         <div className="brand-text">
-          <strong>ForgeERP</strong>
-          <span>{roleLabels[user.role]}</span>
+          <strong>Forge</strong>
+          <span>Enterprise applications</span>
         </div>
+      </div>
+
+      <div className="workspace-switcher">
+        <span className="workspace-icon"><Boxes size={17} /></span>
+        <span><small>WORKSPACE</small><strong>Operations</strong></span>
+        <span className="workspace-chevron" aria-hidden="true" />
       </div>
 
       {visibleSections.map((section) => (
@@ -88,9 +96,9 @@ export function Sidebar() {
       </nav>}
 
       <div className="sidebar-footer">
-        Org: Forge Industrial Systems
-        <br />
-        Environment: Demo
+        <span className="environment-dot" /> Demo environment
+        <strong>Forge Industrial Systems</strong>
+        <span className="sidebar-role">{roleLabels[user.role]}</span>
       </div>
     </aside>
   )

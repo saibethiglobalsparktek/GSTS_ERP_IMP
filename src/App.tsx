@@ -4,6 +4,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Inventory } from './pages/Inventory'
 import { Orders } from './pages/Orders'
 import { Invoices } from './pages/Invoices'
+import { Payables } from './pages/Payables'
 import { Customers } from './pages/Customers'
 import { FieldServices } from './pages/FieldServices'
 import { ServiceRequests } from './pages/ServiceRequests'
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="users" element={<ModuleRoute path="/users" roles={['admin']}><Users /></ModuleRoute>} />
         <Route path="orders" element={<ModuleRoute path="/orders" roles={['admin', 'sales', 'finance']}><Orders /></ModuleRoute>} />
         <Route path="invoices" element={<ModuleRoute path="/invoices" roles={['admin', 'finance']}><Invoices /></ModuleRoute>} />
+        <Route path="payables" element={<ModuleRoute path="/payables" roles={['admin', 'finance']}><Payables /></ModuleRoute>} />
         <Route path="customers" element={<ModuleRoute path="/customers" roles={['admin', 'sales', 'finance', 'service_manager']}><Customers /></ModuleRoute>} />
         <Route path="field-services" element={<ModuleRoute path="/field-services" roles={['admin', 'service_manager', 'field_tech']}><FieldServices /></ModuleRoute>} />
         <Route path="service-requests" element={<ModuleRoute path="/service-requests" roles={['admin', 'service_manager']}><ServiceRequests /></ModuleRoute>} />

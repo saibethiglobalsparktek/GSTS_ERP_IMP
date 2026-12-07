@@ -34,26 +34,30 @@ export function FieldServices() {
   })
 
   async function load() {
-    const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
-      api.getWorkOrders(),
-      api.getServiceRequests(),
-      api.getTechnicians(),
-      api.getProducts(),
-    ])
-    setRows(workOrders)
-    setRequests(serviceRequests)
-    setProducts(productRows.filter((product) => product.productType !== 'service'))
-    setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
-    setTechnicians(techRows.map((technician) => technician.name))
-    setForm((current) => ({
-      ...current,
-      technician: current.technician || techRows[0]?.name || '',
-      requestNo: current.requestNo || serviceRequests[0]?.requestNo || '',
-    }))
+    try {
+      const [workOrders, serviceRequests, techRows, productRows] = await Promise.all([
+        api.getWorkOrders(),
+        api.getServiceRequests(),
+        api.getTechnicians(),
+        api.getProducts(),
+      ])
+      setRows(workOrders)
+      setRequests(serviceRequests)
+      setProducts(productRows.filter((product) => product.productType !== 'service'))
+      setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
+      setTechnicians(techRows.map((technician) => technician.name))
+      setForm((current) => ({
+        ...current,
+        technician: current.technician || techRows[0]?.name || '',
+        requestNo: current.requestNo || serviceRequests[0]?.requestNo || '',
+      }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load field services')
+    }
   }
 
   useEffect(() => {
-    void load().catch((err) => setError(err instanceof Error ? err.message : 'Failed to load field services'))
+    void load()
   }, [])
 
   const filtered = useMemo(() => {

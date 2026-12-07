@@ -42,7 +42,7 @@ export function Orders() {
         setWarehouses(warehouseRows)
         setSelectedId(orderRows[0]?.id ?? null)
         const firstStockProduct = productRows.find((product) => product.productType !== 'service')?.id ?? ''
-        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '', warehouse: warehouseRows[0]?.code ?? '' }))
+        setForm((f) => ({ ...f, customerId: customerRows.find((customer) => customer.status === 'active')?.id ?? '', warehouse: warehouseRows[0]?.code ?? '' }))
         setOrderLines([{ productId: firstStockProduct, quantity: '1' }])
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load orders')
@@ -77,8 +77,13 @@ export function Orders() {
   }, [orders, query, status])
 
   const selected = orders.find((o) => o.id === selectedId) ?? filtered[0]
+  const activeCustomers = customers.filter((customer) => customer.status === 'active')
+  const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
+  const [creatingOrder, setCreatingOrder] = useState(false)
 
   async function createOrder() {
+    if (creatingOrder) return
+    setCreatingOrder(true)
     try {
       const created = await api.createOrder({
         customerId: form.customerId,
@@ -91,13 +96,18 @@ export function Orders() {
       setOpen(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create order')
+    } finally {
+      setCreatingOrder(false)
     }
   }
 
-  async function changeOrderStatus(action: 'confirm' | 'ship') {
+  async function changeOrderStatus(action: 'confirm' | 'ship' | 'cancel') {
     if (!selected) return
+    if (action === 'cancel' && !window.confirm(`Cancel order ${selected.orderNo}? Reserved stock will be released.`)) return
     try {
-      const updated = action === 'confirm' ? await api.confirmOrder(selected.id) : await api.shipOrder(selected.id)
+      const updated = action === 'confirm'
+        ? await api.confirmOrder(selected.id)
+        : action === 'ship' ? await api.shipOrder(selected.id) : await api.cancelOrder(selected.id)
       setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
       setError(null)
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not update order') }
@@ -209,6 +219,7 @@ export function Orders() {
             {selected ? <StatusBadge value={selected.status} /> : null}
             {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')}>Confirm and reserve</button> : null}
             {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
+            {canManageOrders && selected && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
             {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
           </div>
           {selected ? (
@@ -296,8 +307,8 @@ export function Orders() {
             <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createOrder()}>
-              Create draft
+            <button className="btn btn-primary" type="button" onClick={() => void createOrder()} disabled={creatingOrder || !form.customerId || !form.warehouse || orderLines.some((line) => !line.productId || Number(line.quantity) <= 0)}>
+              {creatingOrder ? 'Saving…' : 'Create draft'}
             </button>
           </>
         }
@@ -309,13 +320,15 @@ export function Orders() {
               value={form.customerId}
               onChange={(e) => setForm({ ...form, customerId: e.target.value })}
             >
-              {customers.map((c) => (
+              {activeCustomers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.name} · available credit {formatCurrencyPrecise(c.availableCredit)}
                 </option>
               ))}
             </select>
+            {activeCustomers.length === 0 && <small>Activate a customer account before creating an order.</small>}
           </div>
+          {selectedCustomer && <div className="form-row"><label>Credit check</label><span>{formatCurrencyPrecise(selectedCustomer.availableCredit)} available of {formatCurrencyPrecise(selectedCustomer.creditLimit)} · {selectedCustomer.paymentTerms}</span></div>}
           <div className="form-row">
             <label>Warehouse</label>
             <select

@@ -19,6 +19,9 @@ export interface Customer {
   state: string
   accountManager: string
   creditLimit: number
+  accountsReceivable: number
+  unbilledOrderValue: number
+  availableCredit: number
   paymentTerms: string
   openOrders: number
   lifetimeValue: number
@@ -181,6 +184,12 @@ export interface PurchaseOrder {
   expectedDate: string | null
   subtotal: number
   lineCount: number
+  createdBy?: string
+  approvedBy?: string
+  approvedAt?: string | null
+  rejectedBy?: string
+  rejectedAt?: string | null
+  approvalNote?: string | null
 }
 
 export interface PurchaseOrderLine {
@@ -190,8 +199,25 @@ export interface PurchaseOrderLine {
   productName: string
   quantity: number
   qtyReceived: number
+  qtyAvailableToInvoice?: number
   unitCost: number
   lineTotal: number
+}
+
+export interface VendorInvoice {
+  id: string
+  vendorName: string
+  vendorInvoiceNo: string
+  purchaseOrderId: string
+  poNo: string
+  invoiceDate: string
+  dueDate: string
+  subtotal: number
+  amountPaid: number
+  balanceDue: number
+  status: 'matched' | 'partial_paid' | 'paid'
+  createdBy: string
+  createdAt: string
 }
 
 export interface InventoryTransaction {
