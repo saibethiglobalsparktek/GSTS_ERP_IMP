@@ -8,6 +8,7 @@ import { api } from '../../api/client'
 const pageNames: Record<string, string> = {
   '/': 'Home dashboard', '/inventory': 'Inventory', '/purchasing': 'Purchasing',
   '/orders': 'Order management', '/invoices': 'Receivables', '/payables': 'Accounts Payable', '/customers': 'Customers',
+  '/leads': 'Lead management',
   '/field-services': 'Field service', '/service-requests': 'Service requests',
   '/assets': 'Installed base', '/contracts': 'Service contracts', '/users': 'Users & access',
 }
@@ -38,6 +39,7 @@ export function TopBar() {
     setSearching(true)
     const sources: { route: string; type: string; load: () => Promise<unknown[]>; fields: string[]; to: (row: Record<string, unknown>) => SearchResult }[] = [
       { route: '/customers', type: 'Customer', load: api.getCustomers, fields: ['customerNo', 'name', 'industry', 'email', 'city', 'state'], to: (r) => ({ title: String(r.name ?? ''), detail: `${r.customerNo ?? ''} · ${r.city ?? ''}${r.state ? `, ${r.state}` : ''}`, to: '/customers', type: 'Customer' }) },
+      { route: '/leads', type: 'Lead', load: api.getLeads, fields: ['leadNo', 'name', 'company', 'email', 'status'], to: (r) => ({ title: String(r.name ?? ''), detail: `${r.leadNo ?? ''} · ${r.company ?? r.status ?? ''}`, to: '/leads', type: 'Lead' }) },
       { route: '/orders', type: 'Order', load: api.getOrders, fields: ['orderNo', 'customerName', 'status', 'salesRep'], to: (r) => ({ title: String(r.orderNo ?? ''), detail: `${r.customerName ?? ''} · ${r.status ?? ''}`, to: '/orders', type: 'Order' }) },
       { route: '/invoices', type: 'Invoice', load: api.getInvoices, fields: ['invoiceNo', 'customerName', 'status', 'orderNo'], to: (r) => ({ title: String(r.invoiceNo ?? ''), detail: `${r.customerName ?? ''} · ${r.status ?? ''}`, to: '/invoices', type: 'Invoice' }) },
       { route: '/payables', type: 'Vendor invoice', load: api.getVendorInvoices, fields: ['vendorInvoiceNo', 'vendorName', 'poNo', 'status'], to: (r) => ({ title: String(r.vendorInvoiceNo ?? ''), detail: `${r.vendorName ?? ''} · ${r.poNo ?? ''}`, to: '/payables', type: 'Vendor invoice' }) },
@@ -100,7 +102,7 @@ export function TopBar() {
       <div className="topbar-search-wrap" ref={searchRef}>
         <div className="topbar-search">
           <Search size={16} />
-          <input value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => { setSearch(event.target.value); setSearchOpen(true) }} placeholder="Search customers, orders, items..." aria-label="Search records" />
+          <input value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => { setSearch(event.target.value); setSearchOpen(true) }} placeholder="Search leads, customers, orders..." aria-label="Search records" />
           {search && <button type="button" className="search-clear" onClick={() => { setSearch(''); setSearchOpen(false) }} aria-label="Clear search"><X size={14} /></button>}
         </div>
         {searchOpen && search.trim().length >= 2 && <div className="search-results" role="listbox">

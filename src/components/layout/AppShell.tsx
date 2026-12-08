@@ -8,7 +8,7 @@ export function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   return (
     <div className={`app-shell${mobileNavOpen ? ' mobile-nav-open' : ''}`}>
-      <Sidebar />
+      <Sidebar onNavigate={() => setMobileNavOpen(false)} />
       <div className="main">
         <button className="mobile-nav-toggle" type="button" aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'} onClick={() => setMobileNavOpen((open) => !open)}>
           {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}

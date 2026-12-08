@@ -391,7 +391,7 @@ a {
 .field select {
   border: 0;
   outline: 0;
-  background: transparent;
+  background-color: transparent;
   width: 100%;
   color: var(--ink);
 }
@@ -556,7 +556,7 @@ table.data td.mono,
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   padding: 0.55rem 0.7rem;
-  background: #fff;
+  background-color: #fff;
 }
 
 .form-grid {
@@ -690,6 +690,52 @@ table.data tr:hover td { background: #f3f8fa; }
   .content { padding: 1.1rem 1rem 2rem; }
 }
 
+/* CRM demo refinements and compact navigation */
+.lead-workspace { align-items: start; }
+.lead-workspace > .panel:nth-child(2) { position: sticky; top: 82px; }
+.lead-toolbar input,
+.lead-toolbar select { min-width: 150px; flex: 1 1 150px; border: 1px solid var(--line-strong); border-radius: 5px; padding: .5rem .6rem; background-color: #fff; color: var(--ink); }
+.lead-profile-intro { display: flex; align-items: center; gap: .8rem; padding: 1rem 1.05rem .8rem; }
+.lead-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; color: var(--accent-strong); background: var(--accent-soft); font-weight: 700; }
+.lead-profile-intro > div { display: grid; gap: .2rem; min-width: 0; }
+.lead-profile-intro strong { font-size: 1.05rem; }
+.lead-profile-intro span:not(.lead-avatar) { color: var(--ink-muted); font-size: .78rem; }
+.lead-contact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; padding: .65rem 1.05rem 1rem; border-bottom: 1px solid var(--line); }
+.lead-contact-grid > div { display: grid; gap: .2rem; min-width: 0; }
+.lead-contact-grid small { color: var(--ink-faint); font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; }
+.lead-contact-grid span { overflow-wrap: anywhere; font-size: .82rem; }
+.lead-workspace > .panel:nth-child(2) h3 { margin: 1rem 1.05rem .35rem; font-size: .82rem; }
+.lead-workspace > .panel:nth-child(2) > .muted { margin: .6rem 1.05rem; }
+.lead-workspace select { max-width: 190px; }
+.mobile-nav-toggle { display: none; }
+
+@media (max-width: 1100px) {
+  .lead-workspace > .panel:nth-child(2) { position: static; }
+}
+
+@media (max-width: 860px) {
+  .sidebar { display: none; position: fixed; inset: 0 auto 0 0; z-index: 80; width: min(300px, 86vw); height: 100dvh; max-height: none; overflow-y: auto; box-shadow: 12px 0 32px rgba(8, 24, 38, .22); }
+  .mobile-nav-open .sidebar { display: flex; }
+  .mobile-nav-toggle { display: inline-flex; position: fixed; top: 12px; left: 10px; z-index: 100; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 5px; padding: .42rem .55rem; background: #fff; color: var(--ink); box-shadow: var(--shadow); font-size: .72rem; }
+  .topbar { padding-left: 86px; }
+  .lead-toolbar { display: grid; grid-template-columns: 1fr 1fr; }
+  .lead-toolbar input { grid-column: 1 / -1; }
+}
+
+@media (max-width: 540px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .stat-card { padding: .72rem .75rem; }
+  .stat-card .label { font-size: .68rem; }
+  .stat-card .value { font-size: 1.2rem; }
+  .lead-toolbar { grid-template-columns: 1fr; }
+  .lead-toolbar input { grid-column: auto; }
+  .lead-contact-grid { grid-template-columns: 1fr; }
+  .panel-header { flex-wrap: wrap; }
+  .panel-header .toolbar { width: 100%; padding: .35rem 0 0; border: 0; }
+  .modal-backdrop { padding: .5rem; }
+  .modal .body { max-height: calc(100dvh - 5rem); overflow-y: auto; }
+}
+
 @media (max-width: 1100px) {
   .stats-grid,
   .grid-3 {
@@ -720,3 +766,43 @@ table.data tr:hover td { background: #f3f8fa; }
     flex-direction: column;
   }
 }
+
+/* Keep these final overrides after the base responsive rules above. */
+@media (max-width: 860px) {
+  .sidebar { display: none; position: fixed; inset: 0 auto 0 0; z-index: 80; width: min(300px, 86vw); height: 100dvh; max-height: none; overflow-y: auto; }
+  .mobile-nav-open .sidebar { display: flex; }
+}
+@media (max-width: 540px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Consistent, clearly visible native dropdowns throughout the CRM. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 38px;
+  padding: .48rem 2.1rem .48rem .72rem;
+  border: 1px solid #b8c5d2;
+  border-radius: 6px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23566b80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .65rem center;
+  color: #20354c;
+  font-size: .82rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+select:hover { border-color: #66839d; }
+select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(23, 107, 135, .16); }
+select:disabled { cursor: not-allowed; opacity: .58; background-color: #f2f5f7; }
+select option { color: #20354c; background: #fff; }
+select option { padding: .55rem .7rem; }
+select option:checked { color: #fff; background: var(--accent); }
+select option:hover { color: var(--accent-strong); background: var(--accent-soft); }
+.field select { min-height: 0; padding: .1rem 1.6rem .1rem .1rem; border: 0; border-radius: 0; background-color: transparent; box-shadow: none; }
+.field select:focus-visible { border: 0; box-shadow: none; }
+.lead-workspace td select { min-height: 34px; padding: .34rem 1.8rem .34rem .58rem; font-size: .75rem; }
+.lead-toolbar select { min-height: 42px; border-radius: 6px; background-color: #fff; }
+.form-row select { background-color: #fff; }

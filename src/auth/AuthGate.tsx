@@ -67,7 +67,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (checking) return <div className="auth-screen"><div className="auth-card">Connecting to GSTS Custom ERP…</div></div>
   if (!user) return <div className="auth-screen"><form className="auth-card" onSubmit={(event) => void submit(event)}>
-    <div className="brand-mark">F</div>
+    <div className="brand-mark">G</div>
     <h1>{needsSetup ? 'Set up your administrator' : 'Sign in to GSTS Custom ERP'}</h1>
     <p>{needsSetup ? 'Create the first administrator password to secure this ERP.' : 'Use your organization account to continue.'}</p>
     {!needsSetup && <label className="form-row"><span>Email</span><input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>}

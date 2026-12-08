@@ -52,7 +52,7 @@ const sections: { label: string; items: NavItem[] }[] = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth()
   const visibleSections = sections.map((section) => ({
     ...section,
@@ -62,7 +62,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">F</div>
+        <div className="brand-mark">G</div>
         <div className="brand-text">
           <strong>GSTS</strong>
           <span>Custom ERP</span>
@@ -83,6 +83,7 @@ export function Sidebar() {
               key={to}
               to={to}
               end={end}
+              onClick={onNavigate}
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
             >
               <Icon size={18} />
@@ -94,7 +95,7 @@ export function Sidebar() {
 
       {user.role === 'admin' && <nav className="nav-section" aria-label="Administration">
         <div className="nav-label">Administration</div>
-        <NavLink to="/users" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><UserCog size={18} /><span>Users & access</span></NavLink>
+        <NavLink to="/users" onClick={onNavigate} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}><UserCog size={18} /><span>Users & access</span></NavLink>
       </nav>}
 
       <div className="sidebar-footer">

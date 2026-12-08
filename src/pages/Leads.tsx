@@ -21,11 +21,14 @@ export function Leads() {
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   async function load() {
-    const [rows, users] = await Promise.all([api.getLeads(), api.getSalesExecutives()])
-    setLeads(rows); setExecutives(users)
-    if (selected) setSelected(rows.find((row) => row.id === selected.id) || null)
+    try {
+      const [rows, users] = await Promise.all([api.getLeads(), api.getSalesExecutives()])
+      setLeads(rows); setExecutives(users)
+      setSelected(selected ? rows.find((row) => row.id === selected.id) || rows[0] || null : rows[0] || null)
+    } finally { setLoading(false) }
   }
   useEffect(() => { void load().catch((e) => setError(e.message)) }, [])
   useEffect(() => {
@@ -40,14 +43,14 @@ export function Leads() {
 
   const filtered = useMemo(() => leads.filter((lead) => {
     const q = search.toLowerCase()
-    return (!q || [lead.leadNo, lead.name, lead.company || '', lead.email || ''].some((v) => v.toLowerCase().includes(q)))
+    return (!q || [lead.leadNo, lead.name, lead.company || '', lead.email || '', lead.phone || '', lead.source || ''].some((v) => v.toLowerCase().includes(q)))
       && (statusFilter === 'all' || lead.status === statusFilter)
       && (ownerFilter === 'all' || (ownerFilter === 'unassigned' ? !lead.assignedTo : lead.assignedTo === ownerFilter))
   }), [leads, search, statusFilter, ownerFilter])
 
   function startCreate() { setEditing(null); setForm(emptyForm); setError(''); setOpen(true) }
   function startEdit(lead: Lead) {
-    setEditing(lead); setForm({ name: lead.name, company: lead.company || '', email: lead.email || '', phone: lead.phone || '', source: lead.source || '', followUpAt: lead.followUpAt ? lead.followUpAt.slice(0, 16) : '' }); setError(''); setOpen(true)
+    setEditing(lead); setForm({ name: lead.name, company: lead.company || '', email: lead.email || '', phone: lead.phone || '', source: lead.source || '', followUpAt: lead.followUpAt ? lead.followUpAt.slice(0, 16).replace(' ', 'T') : '' }); setError(''); setOpen(true)
   }
   async function save(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('')
@@ -69,13 +72,13 @@ export function Leads() {
   }
   async function remove(lead: Lead) {
     if (!window.confirm(`Delete ${lead.name}?`)) return
-    try { await api.deleteLead(lead.id); setLeads((rows) => rows.filter((l) => l.id !== lead.id)); setSelected(null) }
+    try { await api.deleteLead(lead.id); const remaining = leads.filter((l) => l.id !== lead.id); setLeads(remaining); setSelected(remaining[0] || null) }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not delete lead') }
   }
 
   return <div>
     <PageHeader title="Lead management" subtitle="Capture prospects, track follow-ups, and assign sales ownership." actions={<button className="btn btn-primary" onClick={startCreate}>Add lead</button>} />
-    {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+    {error && <div className="workflow-error" role="alert">{error}</div>}
       <div className="stats-grid lead-stat-grid">
       <StatCard label="Total leads" value={leads.length} />
       <StatCard label="Open leads" value={leads.filter((l) => !['won', 'lost'].includes(l.status)).length} />
@@ -96,7 +99,7 @@ export function Leads() {
             <td>{lead.followUpAt ? new Date(lead.followUpAt).toLocaleString() : '—'}</td>
             <td><select aria-label={`Assign ${lead.name}`} value={lead.assignedTo || ''} onClick={(e) => e.stopPropagation()} onChange={(e) => void assign(lead.id, e.target.value)}><option value="">Unassigned</option>{executives.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
           </tr>)}
-          {!filtered.length && <tr><td colSpan={4} className="muted">No leads match these filters.</td></tr>}
+          {!filtered.length && <tr><td colSpan={4} className="empty">{loading ? 'Loading leads…' : leads.length ? 'No leads match these filters.' : 'No leads yet. Add your first lead to start the CRM pipeline.'}</td></tr>}
         </tbody></table></div>
       </section>
       <section className="panel">
