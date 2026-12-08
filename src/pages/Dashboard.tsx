@@ -6,6 +6,8 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { api } from '../api/client'
 import { formatCurrency, formatDateTime } from '../utils/format'
 import type { DashboardStats, FieldWorkOrder, Invoice, ServiceRequest } from '../types'
+import type { LeadDashboard } from '../types'
+import { useAuth } from '../auth/AuthGate'
 
 const emptyStats: DashboardStats = {
   openOrders: 0,
@@ -19,7 +21,12 @@ const emptyStats: DashboardStats = {
 }
 
 export function Dashboard() {
+  const { user } = useAuth()
+  const canViewLeads = user.role === 'admin' || user.role === 'sales'
+  const canViewService = ['admin', 'service_manager', 'field_tech'].includes(user.role)
+  const canViewInvoices = ['admin', 'finance', 'sales'].includes(user.role)
   const [stats, setStats] = useState<DashboardStats>(emptyStats)
+  const [leadStats, setLeadStats] = useState<LeadDashboard | null>(null)
   const [workOrders, setWorkOrders] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -29,17 +36,19 @@ export function Dashboard() {
     let cancelled = false
     ;(async () => {
       try {
-        const [dashboard, wos, srs, invs] = await Promise.all([
+        const [dashboard, wos, srs, invs, leadSummary] = await Promise.all([
           api.dashboard(),
-          api.getWorkOrders(),
-          api.getServiceRequests(),
-          api.getInvoices(),
+          canViewService ? api.getWorkOrders() : Promise.resolve([]),
+          canViewService ? api.getServiceRequests() : Promise.resolve([]),
+          canViewInvoices ? api.getInvoices() : Promise.resolve([]),
+          canViewLeads ? api.getLeadDashboard() : Promise.resolve(null),
         ])
         if (cancelled) return
         setStats(dashboard)
         setWorkOrders(wos)
         setRequests(srs)
         setInvoices(invs)
+        setLeadStats(leadSummary)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load dashboard')
       }
@@ -47,7 +56,7 @@ export function Dashboard() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [canViewInvoices, canViewLeads, canViewService])
 
   const todaysJobs = workOrders.filter((w) => w.status !== 'completed' && w.status !== 'cancelled')
   const attention = requests
@@ -75,6 +84,19 @@ export function Dashboard() {
         <StatCard label="Open service requests" value={stats.openServiceRequests} meta="CRM / field queue" />
       </div>
 
+      {leadStats && <>
+        <div className="panel-header" style={{ marginTop: '1rem' }}><h2>CRM overview</h2><Link to="/leads" className="btn btn-secondary">Manage leads</Link></div>
+        <div className="stats-grid">
+          <StatCard label="Total leads" value={leadStats.totalLeads} />
+          <StatCard label="Total customers" value={leadStats.totalCustomers} />
+          <StatCard label="Open leads" value={leadStats.openLeads} />
+          <StatCard label="Pending follow-ups" value={leadStats.pendingFollowUps} />
+        </div>
+        <section className="panel" style={{ marginBottom: '1rem' }}><div className="panel-header"><h2>Recent lead activities</h2></div>
+          {leadStats.recentActivities.length ? <ul className="list-plain">{leadStats.recentActivities.map((activity) => <li key={activity.id}><div><strong>{activity.leadName}</strong><div className="muted">{activity.details} · {activity.userName}</div></div><span className="muted">{formatDateTime(activity.createdAt)}</span></li>)}</ul> : <p className="muted">No lead activity yet.</p>}
+        </section>
+      </>}
+
       <div className="stats-grid">
         <StatCard label="Active contracts" value={stats.activeContracts} meta="Installed-base coverage" />
         <StatCard label="Active work orders" value={stats.todaysWorkOrders} meta="Field technicians" />
@@ -82,7 +104,7 @@ export function Dashboard() {
         <StatCard label="Inventory value" value={formatCurrency(stats.inventoryValue)} meta="On-hand at cost" />
       </div>
 
-      <div className="grid-2">
+      {canViewService && <div className="grid-2">
         <section className="panel">
           <div className="panel-header">
             <h2>Field service</h2>
@@ -134,9 +156,9 @@ export function Dashboard() {
             ))}
           </ul>
         </section>
-      </div>
+      </div>}
 
-      <section className="panel" style={{ marginTop: '1rem' }}>
+      {canViewInvoices && <section className="panel" style={{ marginTop: '1rem' }}>
         <div className="panel-header">
           <h2>Collections spotlight</h2>
           <Link to="/invoices" className="btn btn-secondary">
@@ -169,7 +191,7 @@ export function Dashboard() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </div>
   )
 }

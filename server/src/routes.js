@@ -1545,3 +1545,134 @@ router.get(
     res.json(rows)
   }),
 )
+
+// ---- CRM Leads ----
+async function recordLeadActivity(connection, leadId, type, details, userId) {
+  await connection.execute(
+    `INSERT INTO lead_activities (id,org_id,lead_id,user_id,activity_type,details)
+     VALUES (:id,:org,:lead,:user,:type,:details)`,
+    { id: uuid(), org: ORG_ID, lead: leadId, user: userId, type, details },
+  )
+}
+
+const leadSelect = `SELECT l.id,l.lead_no AS leadNo,l.name,l.company,l.email,l.phone,l.source,l.status,
+  l.follow_up_at AS followUpAt,l.assigned_to AS assignedTo,l.created_by AS createdBy,
+  l.created_at AS createdAt,l.updated_at AS updatedAt,
+  owner.full_name AS assignedName,creator.full_name AS createdByName
+  FROM leads l LEFT JOIN users owner ON owner.id=l.assigned_to
+  JOIN users creator ON creator.id=l.created_by`;
+
+router.get('/lead-dashboard', asyncHandler(async (_req, res) => {
+  const [totals, activities] = await Promise.all([
+    query(`SELECT COUNT(*) AS total, SUM(status NOT IN ('won','lost')) AS openCount,
+      SUM(assigned_to IS NULL) AS unassignedCount,
+      SUM(follow_up_at IS NOT NULL AND follow_up_at <= NOW() AND status NOT IN ('won','lost')) AS pendingFollowUps
+      FROM leads WHERE org_id=:org AND is_deleted=0`, { org: ORG_ID }),
+    query(`SELECT a.id,a.activity_type AS type,a.details,a.created_at AS createdAt,
+      l.id AS leadId,l.lead_no AS leadNo,l.name AS leadName,u.full_name AS userName
+      FROM lead_activities a JOIN leads l ON l.id=a.lead_id JOIN users u ON u.id=a.user_id
+      WHERE a.org_id=:org AND l.is_deleted=0 ORDER BY a.created_at DESC LIMIT 8`, { org: ORG_ID }),
+  ])
+  const customers = await query('SELECT COUNT(*) AS c FROM customers WHERE org_id=:org', { org: ORG_ID })
+  res.json({ totalLeads: Number(totals[0].total || 0), openLeads: Number(totals[0].openCount || 0),
+    unassignedLeads: Number(totals[0].unassignedCount || 0), pendingFollowUps: Number(totals[0].pendingFollowUps || 0),
+    totalCustomers: Number(customers[0].c || 0), recentActivities: activities })
+}))
+
+router.get('/sales-executives', asyncHandler(async (_req, res) => {
+  const rows = await query("SELECT id,full_name AS name,email FROM users WHERE org_id=:org AND role='sales' AND is_active=1 ORDER BY full_name", { org: ORG_ID })
+  res.json(rows)
+}))
+
+router.get('/leads', asyncHandler(async (req, res) => {
+  const search = `%${String(req.query.search || '').trim()}%`
+  const status = String(req.query.status || 'all')
+  const owner = String(req.query.owner || 'all')
+  const rows = await query(`${leadSelect}
+    WHERE l.org_id=:org AND l.is_deleted=0
+      AND (:search='%%' OR l.name LIKE :search OR l.company LIKE :search OR l.email LIKE :search OR l.lead_no LIKE :search)
+      AND (:status='all' OR l.status=:status)
+      AND (:owner='all' OR (:owner='unassigned' AND l.assigned_to IS NULL) OR l.assigned_to=:owner)
+    ORDER BY l.created_at DESC`, { org: ORG_ID, search, status, owner })
+  res.json(rows)
+}))
+
+router.get('/leads/:id/history', asyncHandler(async (req, res) => {
+  const [assignments, activities] = await Promise.all([
+    query(`SELECT h.action,h.created_at AS createdAt,u.full_name AS assignedByName,owner.full_name AS assignedToName
+      FROM lead_assignment_history h JOIN users u ON u.id=h.assigned_by LEFT JOIN users owner ON owner.id=h.assigned_to
+      WHERE h.org_id=:org AND h.lead_id=:id ORDER BY h.created_at DESC`, { org: ORG_ID, id: req.params.id }),
+    query(`SELECT a.activity_type AS type,a.details,a.created_at AS createdAt,u.full_name AS userName
+      FROM lead_activities a JOIN users u ON u.id=a.user_id WHERE a.org_id=:org AND a.lead_id=:id
+      ORDER BY a.created_at DESC`, { org: ORG_ID, id: req.params.id }),
+  ])
+  res.json({ assignments, activities })
+}))
+
+router.post('/leads', asyncHandler(async (req, res) => {
+  const body = req.body || {}
+  const name = String(body.name || '').trim()
+  if (!name) return res.status(400).json({ error: 'Lead name is required' })
+  const id = uuid()
+  const leadNo = `LEAD-${Date.now().toString().slice(-8)}-${id.slice(0, 4).toUpperCase()}`
+  await inTransaction(async (connection) => {
+    await connection.execute(`INSERT INTO leads
+      (id,org_id,lead_no,name,company,email,phone,source,status,follow_up_at,created_by)
+      VALUES (:id,:org,:leadNo,:name,:company,:email,:phone,:source,'new',:followUp,:user)`, {
+      id, org: ORG_ID, leadNo, name, company: String(body.company || '').trim() || null,
+      email: String(body.email || '').trim() || null, phone: String(body.phone || '').trim() || null,
+      source: String(body.source || '').trim() || null, followUp: body.followUpAt || null, user: req.user.sub,
+    })
+    await recordLeadActivity(connection, id, 'created', `Lead ${leadNo} created`, req.user.sub)
+  })
+  const [created] = await query(`${leadSelect} WHERE l.id=:id AND l.org_id=:org`, { id, org: ORG_ID })
+  res.status(201).json(created)
+}))
+
+router.patch('/leads/:id', asyncHandler(async (req, res) => {
+  const { name, company, email, phone, source, status, followUpAt } = req.body || {}
+  if (status && !['new','contacted','qualified','unqualified','won','lost'].includes(status)) return res.status(400).json({ error: 'Invalid lead status' })
+  await inTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id,status FROM leads WHERE id=:id AND org_id=:org AND is_deleted=0 FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    if (!rows[0]) throw Object.assign(new Error('Lead not found'), { status: 404 })
+    const fields = { name: name === undefined ? undefined : String(name).trim(),
+      company: company === undefined ? undefined : String(company).trim() || null,
+      email: email === undefined ? undefined : String(email).trim() || null,
+      phone: phone === undefined ? undefined : String(phone).trim() || null,
+      source: source === undefined ? undefined : String(source).trim() || null,
+      status, follow_up_at: followUpAt === undefined ? undefined : followUpAt || null }
+    const entries = Object.entries(fields).filter(([, value]) => value !== undefined)
+    if (!entries.length) return
+    const setClause = entries.map(([key]) => `\`${key}\`=:${key}`).join(',')
+    await connection.execute(`UPDATE leads SET ${setClause} WHERE id=:id AND org_id=:org`, { ...Object.fromEntries(entries), id: req.params.id, org: ORG_ID })
+    if (status && status !== rows[0].status) await recordLeadActivity(connection, req.params.id, 'status', `Status changed to ${status}`, req.user.sub)
+    else await recordLeadActivity(connection, req.params.id, 'updated', 'Lead details updated', req.user.sub)
+  })
+  const [updated] = await query(`${leadSelect} WHERE l.id=:id AND l.org_id=:org`, { id: req.params.id, org: ORG_ID })
+  res.json(updated)
+}))
+
+router.patch('/leads/:id/assignment', asyncHandler(async (req, res) => {
+  const assignedTo = req.body?.assignedTo || null
+  await inTransaction(async (connection) => {
+    const [leadRows] = await connection.execute('SELECT id,assigned_to AS assignedTo FROM leads WHERE id=:id AND org_id=:org AND is_deleted=0 FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    if (!leadRows[0]) throw Object.assign(new Error('Lead not found'), { status: 404 })
+    if (assignedTo) {
+      const [users] = await connection.execute("SELECT id FROM users WHERE id=:id AND org_id=:org AND role='sales' AND is_active=1", { id: assignedTo, org: ORG_ID })
+      if (!users[0]) throw Object.assign(new Error('Select an active sales executive'), { status: 400 })
+    }
+    await connection.execute('UPDATE leads SET assigned_to=:owner WHERE id=:id AND org_id=:org', { owner: assignedTo, id: req.params.id, org: ORG_ID })
+    await connection.execute(`INSERT INTO lead_assignment_history (id,org_id,lead_id,assigned_to,assigned_by,action)
+      VALUES (:id,:org,:lead,:owner,:actor,:action)`, { id: uuid(), org: ORG_ID, lead: req.params.id, owner: assignedTo, actor: req.user.sub, action: assignedTo ? (leadRows[0].assignedTo ? 'reassigned' : 'assigned') : 'unassigned' })
+    await recordLeadActivity(connection, req.params.id, 'assignment', assignedTo ? 'Lead assigned or reassigned' : 'Lead unassigned', req.user.sub)
+  })
+  const [updated] = await query(`${leadSelect} WHERE l.id=:id AND l.org_id=:org`, { id: req.params.id, org: ORG_ID })
+  res.json(updated)
+}))
+
+router.delete('/leads/:id', asyncHandler(async (req, res) => {
+  const [rows] = await query('SELECT id FROM leads WHERE id=:id AND org_id=:org AND is_deleted=0', { id: req.params.id, org: ORG_ID })
+  if (!rows) return res.status(404).json({ error: 'Lead not found' })
+  await query('UPDATE leads SET is_deleted=1 WHERE id=:id AND org_id=:org', { id: req.params.id, org: ORG_ID })
+  res.status(204).end()
+}))

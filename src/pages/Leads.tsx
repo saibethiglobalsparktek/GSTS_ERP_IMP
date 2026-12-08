@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { PageHeader } from '../components/ui/PageHeader'
+import { StatCard } from '../components/ui/StatCard'
+import { Modal } from '../components/ui/Modal'
+import { api } from '../api/client'
+import type { Lead, LeadHistory } from '../types'
+
+const emptyForm = { name: '', company: '', email: '', phone: '', source: '', followUpAt: '' }
+const statuses: Lead['status'][] = ['new', 'contacted', 'qualified', 'unqualified', 'won', 'lost']
+
+export function Leads() {
+  const [leads, setLeads] = useState<Lead[]>([])
+  const [executives, setExecutives] = useState<{ id: string; name: string }[]>([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [ownerFilter, setOwnerFilter] = useState('all')
+  const [selected, setSelected] = useState<Lead | null>(null)
+  const [history, setHistory] = useState<LeadHistory | null>(null)
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<Lead | null>(null)
+  const [form, setForm] = useState(emptyForm)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function load() {
+    const [rows, users] = await Promise.all([api.getLeads(), api.getSalesExecutives()])
+    setLeads(rows); setExecutives(users)
+    if (selected) setSelected(rows.find((row) => row.id === selected.id) || null)
+  }
+  useEffect(() => { void load().catch((e) => setError(e.message)) }, [])
+  useEffect(() => {
+    if (!selected) { setHistory(null); return }
+    api.getLeadHistory(selected.id).then(setHistory).catch((e) => setError(e.message))
+  }, [selected?.id])
+
+  async function refreshHistory(id: string) {
+    try { setHistory(await api.getLeadHistory(id)) }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load lead activity') }
+  }
+
+  const filtered = useMemo(() => leads.filter((lead) => {
+    const q = search.toLowerCase()
+    return (!q || [lead.leadNo, lead.name, lead.company || '', lead.email || ''].some((v) => v.toLowerCase().includes(q)))
+      && (statusFilter === 'all' || lead.status === statusFilter)
+      && (ownerFilter === 'all' || (ownerFilter === 'unassigned' ? !lead.assignedTo : lead.assignedTo === ownerFilter))
+  }), [leads, search, statusFilter, ownerFilter])
+
+  function startCreate() { setEditing(null); setForm(emptyForm); setError(''); setOpen(true) }
+  function startEdit(lead: Lead) {
+    setEditing(lead); setForm({ name: lead.name, company: lead.company || '', email: lead.email || '', phone: lead.phone || '', source: lead.source || '', followUpAt: lead.followUpAt ? lead.followUpAt.slice(0, 16) : '' }); setError(''); setOpen(true)
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError('')
+    try {
+      const body = { ...form, followUpAt: form.followUpAt ? `${form.followUpAt.replace('T', ' ')}:00` : null }
+      const result = editing ? await api.updateLead(editing.id, body) : await api.createLead(body)
+      await load(); setSelected(result); setOpen(false)
+      if (editing) await refreshHistory(result.id)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save lead') }
+    finally { setBusy(false) }
+  }
+  async function assign(id: string, userId: string) {
+    try { const updated = await api.assignLead(id, userId || null); setLeads((rows) => rows.map((l) => l.id === id ? updated : l)); setSelected(updated); await refreshHistory(id) }
+    catch (e) { setError(e instanceof Error ? e.message : 'Assignment failed') }
+  }
+  async function updateStatus(id: string, status: Lead['status']) {
+    try { const updated = await api.updateLead(id, { status }); setLeads((rows) => rows.map((l) => l.id === id ? updated : l)); setSelected(updated); await refreshHistory(id) }
+    catch (e) { setError(e instanceof Error ? e.message : 'Status update failed') }
+  }
+  async function remove(lead: Lead) {
+    if (!window.confirm(`Delete ${lead.name}?`)) return
+    try { await api.deleteLead(lead.id); setLeads((rows) => rows.filter((l) => l.id !== lead.id)); setSelected(null) }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not delete lead') }
+  }
+
+  return <div>
+    <PageHeader title="Lead management" subtitle="Capture prospects, track follow-ups, and assign sales ownership." actions={<button className="btn btn-primary" onClick={startCreate}>Add lead</button>} />
+    {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+      <div className="stats-grid lead-stat-grid">
+      <StatCard label="Total leads" value={leads.length} />
+      <StatCard label="Open leads" value={leads.filter((l) => !['won', 'lost'].includes(l.status)).length} />
+      <StatCard label="Unassigned" value={leads.filter((l) => !l.assignedTo).length} />
+      <StatCard label="Pending follow-ups" value={leads.filter((l) => l.followUpAt && new Date(l.followUpAt) <= new Date() && !['won', 'lost'].includes(l.status)).length} />
+    </div>
+    <div className="grid-2 lead-workspace">
+      <section className="panel">
+        <div className="toolbar lead-toolbar">
+          <input aria-label="Search leads" placeholder="Search leads" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All statuses</option>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
+          <select aria-label="Filter by owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}><option value="all">All owners</option><option value="unassigned">Unassigned</option>{executives.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+        </div>
+        <div className="table-wrap"><table className="data"><thead><tr><th>Lead</th><th>Status</th><th>Follow-up</th><th>Sales executive</th></tr></thead><tbody>
+          {filtered.map((lead) => <tr key={lead.id} onClick={() => setSelected(lead)} style={{ cursor: 'pointer', background: selected?.id === lead.id ? 'rgba(216,239,233,0.45)' : undefined }}>
+            <td><strong>{lead.name}</strong><div className="muted">{lead.leadNo}{lead.company ? ` · ${lead.company}` : ''}</div></td>
+            <td><select aria-label={`Status for ${lead.name}`} value={lead.status} onClick={(e) => e.stopPropagation()} onChange={(e) => void updateStatus(lead.id, e.target.value as Lead['status'])}>{statuses.map((s) => <option key={s}>{s}</option>)}</select></td>
+            <td>{lead.followUpAt ? new Date(lead.followUpAt).toLocaleString() : '—'}</td>
+            <td><select aria-label={`Assign ${lead.name}`} value={lead.assignedTo || ''} onClick={(e) => e.stopPropagation()} onChange={(e) => void assign(lead.id, e.target.value)}><option value="">Unassigned</option>{executives.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
+          </tr>)}
+          {!filtered.length && <tr><td colSpan={4} className="muted">No leads match these filters.</td></tr>}
+        </tbody></table></div>
+      </section>
+      <section className="panel">
+        <div className="panel-header"><h2>{selected?.name || 'Lead details'}</h2>{selected && <div className="toolbar"><button className="btn btn-secondary" onClick={() => startEdit(selected)}>Edit</button><button className="btn btn-secondary" onClick={() => void remove(selected)}>Delete</button></div>}</div>
+        {selected ? <><div className="lead-profile-intro"><span className="lead-avatar">{selected.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><div><strong>{selected.name}</strong><span>{selected.leadNo} · {selected.company || 'Individual prospect'}</span></div></div><div className="lead-contact-grid"><div><small>Email</small><span>{selected.email || 'Not provided'}</span></div><div><small>Phone</small><span>{selected.phone || 'Not provided'}</span></div><div><small>Source</small><span>{selected.source || 'Not provided'}</span></div><div><small>Follow-up</small><span>{selected.followUpAt ? new Date(selected.followUpAt).toLocaleString() : 'Not scheduled'}</span></div></div>
+          <h3>Assignment history</h3>{history?.assignments.length ? <ul className="list-plain">{history.assignments.map((h, i) => <li key={i}><span>{h.action}: {h.assignedToName || 'Unassigned'}</span><small>{h.assignedByName} · {new Date(h.createdAt).toLocaleString()}</small></li>)}</ul> : <p className="muted">No assignment changes yet.</p>}
+          <h3>Recent activity</h3>{history?.activities.slice(0, 8).map((a, i) => <p key={i} className="muted">{a.details} · {a.userName} · {new Date(a.createdAt).toLocaleString()}</p>)}
+        </> : <p className="muted">Select a lead to see details and history.</p>}
+      </section>
+    </div>
+    <Modal title={editing ? 'Edit lead' : 'Add lead'} open={open} onClose={() => setOpen(false)}>
+      <form className="form-grid" onSubmit={(e) => void save(e)}>
+        <label className="form-row"><span>Name *</span><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+        <label className="form-row"><span>Company</span><input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></label>
+        <label className="form-row"><span>Email</span><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+        <label className="form-row"><span>Phone</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+        <label className="form-row"><span>Source</span><input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></label>
+        <label className="form-row"><span>Follow-up</span><input type="datetime-local" value={form.followUpAt} onChange={(e) => setForm({ ...form, followUpAt: e.target.value })} /></label>
+        {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+        <div className="modal-actions"><button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save lead'}</button></div>
+      </form>
+    </Modal>
+  </div>
+}

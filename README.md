@@ -1,6 +1,6 @@
-# ForgeERP
+# GSTS Custom ERP
 
-ForgeERP is a React and Express ERP prototype backed by MySQL. It includes inventory, purchasing, order fulfillment, invoicing, CRM, field service, assets, and service contracts.
+GSTS Custom ERP is a React and Express ERP prototype backed by MySQL. It includes inventory, purchasing, order fulfillment, invoicing, CRM, field service, assets, and service contracts.
 
 ## Configure
 
@@ -40,6 +40,7 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 
 ## Current workflows
 
+- CRM users can capture and update sales leads, search and filter the lead list, track follow-up dates and statuses, assign or reassign leads to active sales executives, and review assignment and activity history. Dashboard CRM cards summarize leads, customers, and pending follow-ups.
 - Inventory adjustments and receipts are recorded as stock movements with warehouse balances.
 - Procurement submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
 - Finance records supplier invoices against received purchase-order lines; the server performs a three-way match against the approved PO unit cost and remaining received quantity before allowing payment.

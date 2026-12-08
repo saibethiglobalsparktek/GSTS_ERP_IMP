@@ -6,6 +6,9 @@ USE forge_erp;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS lead_activities;
+DROP TABLE IF EXISTS lead_assignment_history;
+DROP TABLE IF EXISTS leads;
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS purchase_order_lines;
 DROP TABLE IF EXISTS purchase_orders;

@@ -65,10 +65,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     finally { setBusy(false) }
   }
 
-  if (checking) return <div className="auth-screen"><div className="auth-card">Connecting to ForgeERP…</div></div>
+  if (checking) return <div className="auth-screen"><div className="auth-card">Connecting to GSTS Custom ERP…</div></div>
   if (!user) return <div className="auth-screen"><form className="auth-card" onSubmit={(event) => void submit(event)}>
     <div className="brand-mark">F</div>
-    <h1>{needsSetup ? 'Set up your administrator' : 'Sign in to ForgeERP'}</h1>
+    <h1>{needsSetup ? 'Set up your administrator' : 'Sign in to GSTS Custom ERP'}</h1>
     <p>{needsSetup ? 'Create the first administrator password to secure this ERP.' : 'Use your organization account to continue.'}</p>
     {!needsSetup && <label className="form-row"><span>Email</span><input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
     <label className="form-row"><span>{needsSetup ? 'Administrator password' : 'Password'}</span><input type="password" autoComplete={needsSetup ? 'new-password' : 'current-password'} minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>

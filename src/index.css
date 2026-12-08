@@ -564,6 +564,7 @@ table.data td.mono,
   grid-template-columns: 1fr 1fr;
   gap: 0.85rem;
 }
+.modal-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: .6rem; margin-top: .5rem; }
 
 .timeline {
   display: grid;

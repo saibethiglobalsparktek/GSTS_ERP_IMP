@@ -8,6 +8,7 @@ import {
   Handshake,
   HardDrive,
   LayoutDashboard,
+  ContactRound,
   PackageSearch,
   Receipt,
   ShoppingCart,
@@ -42,6 +43,7 @@ const sections: { label: string; items: NavItem[] }[] = [
     label: 'Customer operations',
     items: [
       { to: '/customers', label: 'Customers', icon: Users },
+      { to: '/leads', label: 'Lead Management', icon: ContactRound },
       { to: '/field-services', label: 'Field Services', icon: Wrench },
       { to: '/service-requests', label: 'Service Requests', icon: PackageSearch },
       { to: '/assets', label: 'Assets / Installed Base', icon: HardDrive },
@@ -62,8 +64,8 @@ export function Sidebar() {
       <div className="brand">
         <div className="brand-mark">F</div>
         <div className="brand-text">
-          <strong>Forge</strong>
-          <span>Enterprise applications</span>
+          <strong>GSTS</strong>
+          <span>Custom ERP</span>
         </div>
       </div>
 
@@ -97,7 +99,7 @@ export function Sidebar() {
 
       <div className="sidebar-footer">
         <span className="environment-dot" /> Demo environment
-        <strong>Forge Industrial Systems</strong>
+        <strong>GSTS Custom ERP</strong>
         <span className="sidebar-role">{roleLabels[user.role]}</span>
       </div>
     </aside>

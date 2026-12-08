@@ -164,6 +164,21 @@ export interface DashboardStats {
   inventoryValue: number
 }
 
+export interface Lead {
+  id: string; leadNo: string; name: string; company: string | null; email: string | null;
+  phone: string | null; source: string | null; status: 'new' | 'contacted' | 'qualified' | 'unqualified' | 'won' | 'lost';
+  followUpAt: string | null; assignedTo: string | null; assignedName: string | null;
+  createdBy: string; createdByName: string; createdAt: string; updatedAt: string;
+}
+export interface LeadDashboard {
+  totalLeads: number; totalCustomers: number; openLeads: number; unassignedLeads: number;
+  pendingFollowUps: number; recentActivities: { id: string; type: string; details: string; createdAt: string; leadId: string; leadNo: string; leadName: string; userName: string }[];
+}
+export interface LeadHistory {
+  assignments: { action: string; createdAt: string; assignedByName: string; assignedToName: string | null }[];
+  activities: { type: string; details: string; createdAt: string; userName: string }[];
+}
+
 export interface Vendor {
   id: string
   vendorNo: string

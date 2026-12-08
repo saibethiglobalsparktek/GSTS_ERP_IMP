@@ -17,6 +17,9 @@ import type {
   Vendor,
   Warehouse,
   ErpRole,
+  Lead,
+  LeadDashboard,
+  LeadHistory,
 } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
@@ -61,6 +64,18 @@ export const api = {
   getWarehouses: () => request<Warehouse[]>('/warehouses'),
   health: () => request<{ status: string }>('/health'),
   dashboard: () => request<DashboardStats>('/dashboard'),
+  getLeadDashboard: () => request<LeadDashboard>('/lead-dashboard'),
+  getLeads: (filters?: { search?: string; status?: string; owner?: string }) => {
+    const params = new URLSearchParams()
+    Object.entries(filters ?? {}).forEach(([key, value]) => { if (value) params.set(key, value) })
+    return request<Lead[]>(`/leads?${params.toString()}`)
+  },
+  createLead: (body: Partial<Lead>) => request<Lead>('/leads', { method: 'POST', body: JSON.stringify(body) }),
+  updateLead: (id: string, body: Partial<Lead>) => request<Lead>(`/leads/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  assignLead: (id: string, assignedTo: string | null) => request<Lead>(`/leads/${id}/assignment`, { method: 'PATCH', body: JSON.stringify({ assignedTo }) }),
+  deleteLead: (id: string) => request<void>(`/leads/${id}`, { method: 'DELETE' }),
+  getLeadHistory: (id: string) => request<LeadHistory>(`/leads/${id}/history`),
+  getSalesExecutives: () => request<{ id: string; name: string; email: string }[]>('/sales-executives'),
 
   getCustomers: () => request<Customer[]>('/customers'),
   createCustomer: (body: Partial<Customer>) =>

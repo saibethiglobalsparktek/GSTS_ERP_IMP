@@ -96,7 +96,7 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <div className="topbar-context"><span>FORGE INDUSTRIAL SYSTEMS</span><strong>{pageName}</strong></div>
+      <div className="topbar-context"><span>GSTS CUSTOM ERP</span><strong>{pageName}</strong></div>
       <div className="topbar-search-wrap" ref={searchRef}>
         <div className="topbar-search">
           <Search size={16} />
