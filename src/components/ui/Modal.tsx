@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 
 interface ModalProps {
   title: string
@@ -6,9 +6,18 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  description?: string
 }
 
-export function Modal({ title, open, onClose, children, footer }: ModalProps) {
+export function Modal({ title, open, onClose, children, footer, description }: ModalProps) {
+  const titleId = useId()
+  useEffect(() => {
+    if (!open) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [open, onClose])
+
   if (!open) return null
 
   return (
@@ -17,17 +26,20 @@ export function Modal({ title, open, onClose, children, footer }: ModalProps) {
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
-        <header>
-          <strong>{title}</strong>
+        <header className="modal-header">
+          <div className="modal-heading">
+            <strong id={titleId}>{title}</strong>
+            {description && <span>{description}</span>}
+          </div>
           <button className="btn btn-secondary" type="button" onClick={onClose}>
             Close
           </button>
         </header>
-        <div className="body">{children}</div>
-        {footer ? <footer>{footer}</footer> : null}
+        <div className="body modal-body">{children}</div>
+        {footer ? <footer className="modal-footer">{footer}</footer> : null}
       </div>
     </div>
   )

@@ -8,6 +8,7 @@ import { formatCurrency, formatDateTime } from '../utils/format'
 import type { DashboardStats, FieldWorkOrder, Invoice, ServiceRequest } from '../types'
 import type { LeadDashboard } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { formatIndiaDateTime } from '../utils/format'
 
 const emptyStats: DashboardStats = {
   openOrders: 0,
@@ -93,7 +94,7 @@ export function Dashboard() {
           <StatCard label="Pending follow-ups" value={leadStats.pendingFollowUps} />
         </div>
         <section className="panel" style={{ marginBottom: '1rem' }}><div className="panel-header"><h2>Recent lead activities</h2></div>
-          {leadStats.recentActivities.length ? <ul className="list-plain">{leadStats.recentActivities.map((activity) => <li key={activity.id}><div><strong>{activity.leadName}</strong><div className="muted">{activity.details} · {activity.userName}</div></div><span className="muted">{formatDateTime(activity.createdAt)}</span></li>)}</ul> : <p className="muted">No lead activity yet.</p>}
+          {leadStats.recentActivities.length ? <ul className="list-plain">{leadStats.recentActivities.map((activity) => <li key={activity.id}><div><strong>{activity.leadName}</strong><div className="muted">{activity.details} · {activity.userName}</div></div><span className="muted">{formatIndiaDateTime(activity.createdAt)}</span></li>)}</ul> : <p className="muted">No lead activity yet.</p>}
         </section>
       </>}
 
