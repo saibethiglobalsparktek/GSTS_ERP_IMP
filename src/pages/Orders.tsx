@@ -15,6 +15,7 @@ export function Orders() {
   const [orders, setOrders] = useState<SalesOrder[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [lines, setLines] = useState<OrderLine[]>([])
+  const [linesLoading, setLinesLoading] = useState(false)
   const [products, setProducts] = useState<Product[]>([])
   const [invoicedOrderNos, setInvoicedOrderNos] = useState<string[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -53,13 +54,17 @@ export function Orders() {
   useEffect(() => {
     if (!selectedId) {
       setLines([])
+      setLinesLoading(false)
       return
     }
+    setLinesLoading(true)
     ;(async () => {
       try {
         setLines(await api.getOrderLines(selectedId))
       } catch {
         setLines([])
+      } finally {
+        setLinesLoading(false)
       }
     })()
   }, [selectedId])
@@ -217,7 +222,7 @@ export function Orders() {
           <div className="panel-header">
             <h2>{selected ? selected.orderNo : 'Order detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')}>Confirm and reserve</button> : null}
+            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')} disabled={linesLoading || lines.length === 0}>Confirm and reserve</button> : null}
             {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
             {canManageOrders && selected && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
             {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
@@ -287,6 +292,7 @@ export function Orders() {
                   </tbody>
                 </table>
               </div>
+              {selected.status === 'draft' && !linesLoading && lines.length === 0 && <p className="workflow-error">This draft has no order items, so it cannot be confirmed. Cancel this draft and create a new order with at least one product.</p>}
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span className="muted">Tax + shipping included</span>
                 <strong>{formatCurrencyPrecise(selected.totalAmount)}</strong>

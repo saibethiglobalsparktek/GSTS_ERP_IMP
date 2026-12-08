@@ -938,7 +938,7 @@ router.patch('/orders/:id/confirm', asyncHandler(async (req, res) => {
       throw Object.assign(new Error(`Order exceeds the customer's credit limit. Exposure would be ${creditExposure.toFixed(2)} against ${Number(order.credit_limit).toFixed(2)}.`), { status: 409 })
     }
     const [lines] = await connection.execute('SELECT * FROM sales_order_lines WHERE order_id = :id FOR UPDATE', { id: order.id })
-    if (!lines.length) throw Object.assign(new Error('Order has no lines'), { status: 400 })
+    if (!lines.length) throw Object.assign(new Error('This draft has no order items. Cancel it and create a new order with at least one product.'), { status: 400 })
     const [warehouses] = await connection.execute('SELECT id FROM warehouses WHERE org_id=:org AND code=:code LIMIT 1', { org: ORG_ID, code: order.warehouse_code })
     if (!warehouses[0]) throw Object.assign(new Error('Order warehouse not found'), { status: 400 })
     for (const line of lines) {

@@ -26,7 +26,7 @@ app.get('/', (_req, res) => {
 app.use('/api', router)
 
 app.use((err, _req, res, _next) => {
-  console.error(err)
+  if (!err.status || err.status >= 500) console.error(err)
   res.status(err.status || 500).json({
     error: err.message || 'Internal server error',
     code: err.code,
