@@ -96,7 +96,7 @@ export function Dashboard() {
     <div>
       <PageHeader
         title="Operations dashboard"
-        subtitle="Live view across inventory, orders, billing, and field service (MySQL)."
+        subtitle="A live view of inventory, orders, billing, and service operations."
       />
 
       {error ? (

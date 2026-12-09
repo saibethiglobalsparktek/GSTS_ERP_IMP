@@ -671,7 +671,6 @@ body { background: var(--bg); }
 .sidebar-footer { display: grid; gap: .35rem; margin-top: auto; padding: .8rem .65rem .25rem; color: #9fb0c3; font-size: .7rem; }
 .sidebar-footer strong { color: #dce5ef; font-size: .73rem; font-weight: 600; }
 .sidebar-role { color: #9fb0c3; }
-.environment-dot { width: 7px; height: 7px; display: inline-block; margin-right: .32rem; border-radius: 50%; background: #e7a23b; }
 .topbar { min-height: 66px; padding: .65rem 1.65rem; background: #fff; border-color: var(--line); backdrop-filter: none; }
 .topbar-context { display: grid; gap: .15rem; min-width: 185px; }
 .topbar-context span { color: var(--ink-faint); font-size: .59rem; font-weight: 700; letter-spacing: .1em; }

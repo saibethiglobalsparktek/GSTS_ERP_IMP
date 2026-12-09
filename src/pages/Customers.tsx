@@ -101,7 +101,7 @@ export function Customers() {
     <div>
       <PageHeader
         title="Customers"
-        subtitle="CRM accounts loaded from MySQL."
+        subtitle="Manage customer profiles, account status, and commercial relationships."
         actions={canManageCustomers ?
           <button className="btn btn-primary" type="button" onClick={() => { setEditing(false); setForm(emptyForm()); setModalError(null); setOpen(true) }}>
             <Plus size={16} />

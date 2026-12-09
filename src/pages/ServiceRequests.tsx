@@ -130,7 +130,7 @@ export function ServiceRequests() {
     <div>
       <PageHeader
         title="Service requests"
-        subtitle="Incidents and planned work stored in MySQL."
+        subtitle="Capture customer issues and planned service needs in one queue."
         actions={
           <button className="btn btn-primary" type="button" onClick={() => { setModalError(null); setOpen(true) }}>
             <Plus size={16} />
