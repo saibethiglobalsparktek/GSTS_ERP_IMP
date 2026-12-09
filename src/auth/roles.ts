@@ -1,0 +1,29 @@
+import type { ErpRole } from '../types'
+
+export const roleLabels: Record<ErpRole, string> = {
+  admin: 'ERP Administrator',
+  sales: 'Order Management',
+  procurement: 'Procurement',
+  inventory: 'Inventory Control',
+  finance: 'Finance & Receivables',
+  service_manager: 'Service Manager',
+  field_tech: 'Field Technician',
+}
+
+export const roleRoutes: Record<ErpRole, string[]> = {
+  admin: ['/', '/inventory', '/purchasing', '/payables', '/users', '/orders', '/invoices', '/customers', '/field-services', '/service-requests', '/assets', '/contracts'],
+  sales: ['/', '/orders', '/customers', '/contracts'],
+  procurement: ['/', '/purchasing', '/inventory'],
+  inventory: ['/', '/inventory', '/purchasing'],
+  finance: ['/', '/invoices', '/payables', '/customers', '/orders'],
+  service_manager: ['/', '/field-services', '/service-requests', '/assets', '/contracts', '/customers', '/inventory'],
+  field_tech: ['/', '/field-services', '/assets', '/contracts', '/inventory'],
+}
+
+export function canAccessRoute(role: ErpRole, path: string) {
+  return roleRoutes[role].includes(path)
+}
+
+export function homeRoute(role: ErpRole) {
+  return role === 'admin' || role === 'sales' || role === 'finance' ? '/' : roleRoutes[role][1]
+}
