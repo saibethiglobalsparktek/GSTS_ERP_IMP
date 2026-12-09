@@ -91,20 +91,62 @@ export function mapInvoice(row) {
   if (!row) return null
   const totalAmount = Number(row.total_amount ?? 0)
   const amountPaid = Number(row.amount_paid ?? 0)
+  const balanceDue = totalAmount - amountPaid
+  const dueDate = row.due_date instanceof Date
+    ? row.due_date.toISOString().slice(0, 10)
+    : String(row.due_date ?? '').slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10)
+  const status = balanceDue > 0 &&
+    ['sent', 'partial', 'overdue'].includes(row.status) &&
+    Boolean(dueDate) &&
+    dueDate < today
+    ? 'overdue'
+    : row.status
   return {
     id: row.id,
     invoiceNo: row.invoice_no,
     customerId: row.customer_id,
     customerName: row.customer_name ?? '',
     orderNo: row.order_no ?? undefined,
-    status: row.status,
+    status,
     invoiceDate: row.invoice_date,
     dueDate: row.due_date,
     subtotal: Number(row.subtotal ?? 0),
     taxAmount: Number(row.tax_amount ?? 0),
     totalAmount,
     amountPaid,
-    balanceDue: totalAmount - amountPaid,
+    balanceDue,
+    notes: row.notes ?? undefined,
+  }
+}
+
+export function mapInvoiceLine(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    invoiceId: row.invoice_id,
+    lineNo: row.line_no,
+    productId: row.product_id ?? undefined,
+    sku: row.sku ?? '',
+    productName: row.product_name ?? '',
+    description: row.description ?? '',
+    quantity: Number(row.quantity ?? 0),
+    unitPrice: Number(row.unit_price ?? 0),
+    taxRate: Number(row.tax_rate ?? 0),
+    lineTotal: Number(row.line_total ?? 0),
+  }
+}
+
+export function mapPayment(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    invoiceId: row.invoice_id,
+    paymentNo: row.payment_no,
+    paymentDate: row.payment_date,
+    amount: Number(row.amount ?? 0),
+    method: row.method,
+    reference: row.reference ?? '',
   }
 }
 

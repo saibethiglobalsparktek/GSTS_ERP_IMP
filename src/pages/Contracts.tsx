@@ -16,6 +16,7 @@ export function Contracts() {
   const [rows, setRows] = useState<ServiceContract[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [busyAction, setBusyAction] = useState<{ id: string; action: 'activate' | 'cancel' } | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
@@ -79,6 +80,21 @@ export function Contracts() {
     }
   }
 
+  async function changeContractStatus(contract: ServiceContract, action: 'activate' | 'cancel') {
+    setBusyAction({ id: contract.id, action })
+    setError(null)
+    try {
+      const updated = action === 'activate'
+        ? await api.activateContract(contract.id)
+        : await api.cancelContract(contract.id)
+      setRows((prev) => prev.map((row) => row.id === updated.id ? updated : row))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to ${action} contract`)
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -138,6 +154,7 @@ export function Contracts() {
                 <th>Assets</th>
                 <th>Annual value</th>
                 <th>Status</th>
+                {canManage ? <th>Actions</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -159,6 +176,30 @@ export function Contracts() {
                   <td>
                     <StatusBadge value={c.status} />
                   </td>
+                  {canManage ? <td>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      {c.status === 'draft' ? (
+                        <button
+                          className="btn btn-secondary"
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void changeContractStatus(c, 'activate')}
+                        >
+                          {busyAction?.id === c.id && busyAction.action === 'activate' ? 'Activating…' : 'Activate'}
+                        </button>
+                      ) : null}
+                      {c.status === 'draft' || c.status === 'active' ? (
+                        <button
+                          className="btn btn-secondary"
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void changeContractStatus(c, 'cancel')}
+                        >
+                          {busyAction?.id === c.id && busyAction.action === 'cancel' ? 'Cancelling…' : 'Cancel'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </td> : null}
                 </tr>
               ))}
             </tbody>

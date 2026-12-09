@@ -100,7 +100,7 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <div className="topbar-context"><span>GSTS CUSTOM ERP</span><strong>{pageName}</strong></div>
+      <div className="topbar-context"><span>FORGE CUSTOM ERP</span><strong>{pageName}</strong></div>
       <div className="topbar-search-wrap" ref={searchRef}>
         <div className="topbar-search">
           <Search size={16} />
@@ -122,7 +122,7 @@ export function TopBar() {
         <button className="avatar" type="button" title="Account options" onClick={() => setSignOutOpen(true)} aria-label={`Account options for ${user.name}`}>{user.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</button>
       </div>
       <Modal
-        title="Sign out of GSTS Custom ERP?"
+        title="Sign out of FORGE Custom ERP?"
         description="You will need to sign in again to access your workspace."
         open={signOutOpen}
         onClose={() => setSignOutOpen(false)}

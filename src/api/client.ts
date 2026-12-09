@@ -5,6 +5,8 @@ import type {
   ErpUser,
   FieldWorkOrder,
   Invoice,
+  InvoiceLine,
+  InvoicePayment,
   InventoryTransaction,
   OrderLine,
   PurchaseOrder,
@@ -93,10 +95,15 @@ export const api = {
     request<SalesOrder>('/orders', { method: 'POST', body: JSON.stringify(body) }),
 
   getInvoices: () => request<Invoice[]>('/invoices'),
+  getInvoiceLines: (id: string) => request<InvoiceLine[]>(`/invoices/${id}/lines`),
+  getInvoicePayments: (id: string) => request<InvoicePayment[]>(`/invoices/${id}/payments`),
   createInvoice: (body: Record<string, unknown>) =>
     request<Invoice>('/invoices', { method: 'POST', body: JSON.stringify(body) }),
+  updateInvoice: (id: string, body: Record<string, unknown>) =>
+    request<Invoice>(`/invoices/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   issueInvoice: (id: string) => request<Invoice>(`/invoices/${id}/issue`, { method: 'PATCH' }),
-  payInvoice: (id: string, body: { amount: number; method: string; reference?: string }) =>
+  voidInvoice: (id: string) => request<Invoice>(`/invoices/${id}/void`, { method: 'PATCH' }),
+  payInvoice: (id: string, body: { amount: number; method: string; reference?: string; paymentDate?: string }) =>
     request<Invoice>(`/invoices/${id}/pay`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   getAssets: () => request<Asset[]>('/assets'),
@@ -106,6 +113,10 @@ export const api = {
   getContracts: () => request<ServiceContract[]>('/contracts'),
   createContract: (body: Record<string, unknown>) =>
     request<ServiceContract>('/contracts', { method: 'POST', body: JSON.stringify(body) }),
+  activateContract: (id: string) =>
+    request<ServiceContract>(`/contracts/${id}/activate`, { method: 'PATCH' }),
+  cancelContract: (id: string) =>
+    request<ServiceContract>(`/contracts/${id}/cancel`, { method: 'PATCH' }),
 
   getServiceRequests: () => request<ServiceRequest[]>('/service-requests'),
   createServiceRequest: (body: Record<string, unknown>) =>

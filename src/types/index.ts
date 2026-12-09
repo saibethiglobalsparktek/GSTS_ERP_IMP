@@ -88,6 +88,31 @@ export interface Invoice {
   totalAmount: number
   amountPaid: number
   balanceDue: number
+  notes?: string
+}
+
+export interface InvoiceLine {
+  id: string
+  invoiceId: string
+  lineNo: number
+  productId?: string
+  sku: string
+  productName: string
+  description: string
+  quantity: number
+  unitPrice: number
+  taxRate: number
+  lineTotal: number
+}
+
+export interface InvoicePayment {
+  id: string
+  invoiceId: string
+  paymentNo: string
+  paymentDate: string
+  amount: number
+  method: string
+  reference: string
 }
 
 export interface Asset {

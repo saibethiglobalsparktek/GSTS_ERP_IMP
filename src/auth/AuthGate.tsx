@@ -66,11 +66,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     finally { setBusy(false) }
   }
 
-  if (checking) return <div className="auth-screen"><div className="auth-loading"><span className="brand-mark">G</span><span>Connecting to your workspace...</span></div></div>
+  if (checking) return <div className="auth-screen"><div className="auth-loading"><span className="brand-mark">F</span><span>Connecting to your workspace...</span></div></div>
   if (!user) return <main className="auth-screen">
     <div className="auth-layout">
-      <section className="auth-story" aria-label="GSTS ERP overview">
-        <div className="auth-brand"><span className="brand-mark">G</span><span><strong>GSTS</strong><small>BUSINESS OPERATIONS</small></span></div>
+      <section className="auth-story" aria-label="FORGE ERP overview">
+        <div className="auth-brand"><span className="brand-mark">F</span><span><strong>FORGE</strong><small>BUSINESS OPERATIONS</small></span></div>
         <div className="auth-story-copy">
           <span className="auth-eyebrow"><span className="status-dot" /> ONE CONNECTED WORKSPACE</span>
           <h1>Run your business<br /><em>with clarity.</em></h1>
@@ -81,15 +81,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <div><span className="ops-icon"><Boxes aria-hidden="true" /></span><span><strong>Resources</strong><small>Inventory and purchasing</small></span><span className="ops-arrow"><ArrowRight aria-hidden="true" /></span></div>
           <div><span className="ops-icon"><Clock3 aria-hidden="true" /></span><span><strong>Relationships</strong><small>Customers and contracts</small></span><span className="ops-arrow"><ArrowRight aria-hidden="true" /></span></div>
         </div>
-        <div className="auth-story-footer"><span>GSTS CUSTOM ERP</span><span>BUILT FOR THE WORK THAT MOVES YOU</span></div>
+        <div className="auth-story-footer"><span>FORGE CUSTOM ERP</span><span>BUILT FOR THE WORK THAT MOVES YOU</span></div>
       </section>
       <section className="auth-panel-wrap">
         <form className="auth-card" onSubmit={(event) => void submit(event)}>
-          <div className="auth-mobile-brand"><span className="brand-mark">G</span><strong>GSTS <small>ERP</small></strong></div>
+          <div className="auth-mobile-brand"><span className="brand-mark">F</span><strong>FORGE <small>ERP</small></strong></div>
           <div className="auth-heading">
             <span className="auth-kicker">{needsSetup ? 'WORKSPACE SECURITY' : 'WELCOME BACK'}</span>
             <h2>{needsSetup ? 'Set up your workspace' : 'Sign in to your account'}</h2>
-            <p>{needsSetup ? 'Create the first administrator password to secure your organization.' : 'Enter your work credentials to continue to GSTS Custom ERP.'}</p>
+            <p>{needsSetup ? 'Create the first administrator password to secure your organization.' : 'Enter your work credentials to continue to FORGE Custom ERP.'}</p>
           </div>
           {needsSetup && <div className="setup-note"><Sparkles aria-hidden="true" /><span><strong>First time here?</strong><small>Create a secure password for your workspace administrator.</small></span></div>}
           {!needsSetup && <label className="form-row"><span>Work email</span><input type="email" autoComplete="username" placeholder="name@company.com" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
@@ -100,7 +100,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <div className="auth-secure"><ShieldCheck aria-hidden="true" /> Secure, organization-managed access</div>
           <small className="auth-help">{needsSetup ? 'Use at least 12 characters and store your password safely.' : 'Need access? Contact your organization administrator.'}</small>
         </form>
-        <footer className="auth-panel-footer"><span>&#169; {new Date().getFullYear()} GSTS Custom ERP</span><span>Private business workspace</span></footer>
+        <footer className="auth-panel-footer"><span>&#169; {new Date().getFullYear()} FORGE Custom ERP</span><span>Private business workspace</span></footer>
       </section>
     </div>
   </main>

@@ -8,8 +8,10 @@ import {
   mapContract,
   mapCustomer,
   mapInvoice,
+  mapInvoiceLine,
   mapOrder,
   mapOrderLine,
+  mapPayment,
   mapProduct,
   mapServiceRequest,
   mapWorkOrder,
@@ -202,7 +204,11 @@ router.get(
           { org: ORG_ID },
         ),
         query(
-          `SELECT COUNT(*) AS c FROM invoices WHERE org_id = :org AND status = 'overdue'`,
+          `SELECT COUNT(*) AS c FROM invoices
+           WHERE org_id = :org
+             AND (total_amount - amount_paid) > 0
+             AND (status = 'overdue'
+               OR (status IN ('sent','partial') AND due_date < CURDATE()))`,
           { org: ORG_ID },
         ),
         query(
@@ -1047,6 +1053,30 @@ router.get(
   }),
 )
 
+router.get('/invoices/:id/lines', asyncHandler(async (req, res) => {
+  const rows = await query(
+    `SELECT il.*, p.sku, COALESCE(p.name, '') AS product_name
+     FROM invoice_lines il
+     JOIN invoices i ON i.id = il.invoice_id
+     LEFT JOIN products p ON p.id = il.product_id
+     WHERE il.invoice_id = :id AND i.org_id = :org
+     ORDER BY il.line_no`,
+    { id: req.params.id, org: ORG_ID },
+  )
+  res.json(rows.map(mapInvoiceLine))
+}))
+
+router.get('/invoices/:id/payments', asyncHandler(async (req, res) => {
+  const rows = await query(
+    `SELECT p.* FROM payments p
+     JOIN invoices i ON i.id = p.invoice_id
+     WHERE p.invoice_id = :id AND i.org_id = :org
+     ORDER BY p.payment_date DESC, p.created_at DESC`,
+    { id: req.params.id, org: ORG_ID },
+  )
+  res.json(rows.map(mapPayment))
+}))
+
 router.post(
   '/invoices',
   asyncHandler(async (req, res) => {
@@ -1063,29 +1093,45 @@ router.post(
     const taxAmount = roundMoney(subtotal * taxRate / 100)
     const totalAmount = roundMoney(subtotal + taxAmount)
     const today = new Date().toISOString().slice(0, 10)
+    const invoiceDate = body.invoiceDate || today
+    if (!isDateOnly(invoiceDate)) return res.status(400).json({ error: 'Invoice date must be a valid date' })
     if (body.dueDate && !isDateOnly(body.dueDate)) return res.status(400).json({ error: 'Due date must be a valid date' })
+    const asDraft = body.asDraft === true || body.status === 'draft'
+    const status = asDraft ? 'draft' : 'sent'
+    const notes = body.notes != null ? String(body.notes).slice(0, 2000) : null
 
     await inTransaction(async (connection) => {
-      const [customers] = await connection.execute('SELECT id,payment_terms FROM customers WHERE id=:id AND org_id=:org FOR UPDATE', { id: body.customerId, org: ORG_ID })
+      const [customers] = await connection.execute(
+        'SELECT id,payment_terms,status FROM customers WHERE id=:id AND org_id=:org FOR UPDATE',
+        { id: body.customerId, org: ORG_ID },
+      )
       if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 404 })
+      if (customers[0].status !== 'active') {
+        throw Object.assign(new Error('Only active customers can be selected for an invoice'), { status: 409 })
+      }
       const dueDate = body.dueDate || invoiceDueDate(customers[0].payment_terms)
+      if (dueDate < invoiceDate) {
+        throw Object.assign(new Error('Due date must be on or after the invoice date'), { status: 400 })
+      }
       await connection.execute(
         `INSERT INTO invoices
          (id, org_id, invoice_no, customer_id, status, invoice_date, due_date,
-          subtotal, tax_amount, total_amount, amount_paid)
-         VALUES (:id, :org, :invoiceNo, :customerId, 'sent', :invoiceDate, :dueDate,
-          :subtotal, :taxAmount, :totalAmount, 0)`,
-        { id, org: ORG_ID, invoiceNo, customerId: body.customerId, invoiceDate: today,
-          dueDate, subtotal, taxAmount, totalAmount },
+          subtotal, tax_amount, total_amount, amount_paid, notes)
+         VALUES (:id, :org, :invoiceNo, :customerId, :status, :invoiceDate, :dueDate,
+          :subtotal, :taxAmount, :totalAmount, 0, :notes)`,
+        { id, org: ORG_ID, invoiceNo, customerId: body.customerId, status, invoiceDate,
+          dueDate, subtotal, taxAmount, totalAmount, notes },
       )
       await connection.execute(
         `INSERT INTO invoice_lines (id,invoice_id,line_no,description,quantity,unit_price,tax_rate,line_total)
          VALUES (:id,:invoice,1,:description,1,:price,:taxRate,:total)`,
         { id: uuid(), invoice: id, description: String(body.description || 'Professional services').slice(0, 255), price: subtotal, taxRate, total: subtotal },
       )
-      await connection.execute('UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:id AND org_id=:org', {
-        amount: totalAmount, id: body.customerId, org: ORG_ID,
-      })
+      if (status === 'sent') {
+        await connection.execute('UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:id AND org_id=:org', {
+          amount: totalAmount, id: body.customerId, org: ORG_ID,
+        })
+      }
     })
 
     const rows = await query(
@@ -1098,16 +1144,147 @@ router.post(
   }),
 )
 
+router.patch('/invoices/:id', asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  await inTransaction(async (connection) => {
+    const [invoices] = await connection.execute(
+      'SELECT * FROM invoices WHERE id=:id AND org_id=:org FOR UPDATE',
+      { id: req.params.id, org: ORG_ID },
+    )
+    const invoice = invoices[0]
+    if (!invoice) throw Object.assign(new Error('Invoice not found'), { status: 404 })
+    if (invoice.status !== 'draft') throw Object.assign(new Error('Only draft invoices can be edited'), { status: 409 })
+
+    let customerId = invoice.customer_id
+    if (body.customerId && body.customerId !== invoice.customer_id) {
+      const [customers] = await connection.execute(
+        'SELECT id,status,payment_terms FROM customers WHERE id=:id AND org_id=:org FOR UPDATE',
+        { id: body.customerId, org: ORG_ID },
+      )
+      if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 404 })
+      if (customers[0].status !== 'active') {
+        throw Object.assign(new Error('Only active customers can be selected for an invoice'), { status: 409 })
+      }
+      customerId = customers[0].id
+    }
+
+    const invoiceDate = body.invoiceDate || (invoice.invoice_date instanceof Date
+      ? invoice.invoice_date.toISOString().slice(0, 10)
+      : String(invoice.invoice_date).slice(0, 10))
+    const dueDate = body.dueDate || (invoice.due_date instanceof Date
+      ? invoice.due_date.toISOString().slice(0, 10)
+      : String(invoice.due_date).slice(0, 10))
+    if (!isDateOnly(invoiceDate) || !isDateOnly(dueDate)) {
+      throw Object.assign(new Error('Invoice and due dates must be valid dates'), { status: 400 })
+    }
+    if (dueDate < invoiceDate) {
+      throw Object.assign(new Error('Due date must be on or after the invoice date'), { status: 400 })
+    }
+
+    let subtotal = Number(invoice.subtotal)
+    let taxAmount = Number(invoice.tax_amount)
+    let totalAmount = Number(invoice.total_amount)
+    const taxRate = salesTaxRatePercent()
+    const description = body.description != null
+      ? String(body.description).slice(0, 255)
+      : null
+    if (body.subtotal != null || body.totalAmount != null) {
+      subtotal = roundMoney(Number(body.subtotal ?? body.totalAmount))
+      if (!Number.isFinite(subtotal) || subtotal <= 0) {
+        throw Object.assign(new Error('Invoice amount must be greater than zero'), { status: 400 })
+      }
+      taxAmount = roundMoney(subtotal * taxRate / 100)
+      totalAmount = roundMoney(subtotal + taxAmount)
+    }
+    const notes = body.notes !== undefined ? String(body.notes || '').slice(0, 2000) || null : invoice.notes
+
+    await connection.execute(
+      `UPDATE invoices
+       SET customer_id=:customerId, invoice_date=:invoiceDate, due_date=:dueDate,
+           subtotal=:subtotal, tax_amount=:taxAmount, total_amount=:totalAmount, notes=:notes
+       WHERE id=:id`,
+      { customerId, invoiceDate, dueDate, subtotal, taxAmount, totalAmount, notes, id: invoice.id },
+    )
+
+    if (body.subtotal != null || body.totalAmount != null || description != null) {
+      const [lines] = await connection.execute(
+        'SELECT id FROM invoice_lines WHERE invoice_id=:id ORDER BY line_no LIMIT 1',
+        { id: invoice.id },
+      )
+      if (lines[0]) {
+        await connection.execute(
+          `UPDATE invoice_lines
+           SET description=COALESCE(:description, description), quantity=1, unit_price=:price, tax_rate=:taxRate, line_total=:total
+           WHERE id=:id`,
+          {
+            description,
+            price: subtotal,
+            taxRate,
+            total: subtotal,
+            id: lines[0].id,
+          },
+        )
+      }
+    }
+  })
+
+  const rows = await query(
+    'SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=:id AND i.org_id=:org',
+    { id: req.params.id, org: ORG_ID },
+  )
+  res.json(mapInvoice(rows[0]))
+}))
+
 router.patch('/invoices/:id/issue', asyncHandler(async (req, res) => {
   await inTransaction(async (connection) => {
     const [invoices] = await connection.execute(
-      'SELECT id,status FROM invoices WHERE id=:id AND org_id=:org FOR UPDATE',
+      'SELECT * FROM invoices WHERE id=:id AND org_id=:org FOR UPDATE',
       { id: req.params.id, org: ORG_ID },
     )
     const invoice = invoices[0]
     if (!invoice) throw Object.assign(new Error('Invoice not found'), { status: 404 })
     if (invoice.status !== 'draft') throw Object.assign(new Error('Only draft invoices can be issued'), { status: 409 })
+    const [customers] = await connection.execute(
+      'SELECT id,status FROM customers WHERE id=:id AND org_id=:org FOR UPDATE',
+      { id: invoice.customer_id, org: ORG_ID },
+    )
+    if (!customers[0] || customers[0].status !== 'active') {
+      throw Object.assign(new Error('The customer must be active before issuing this invoice'), { status: 409 })
+    }
     await connection.execute("UPDATE invoices SET status='sent' WHERE id=:id", { id: invoice.id })
+    await connection.execute(
+      'UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:id AND org_id=:org',
+      { amount: Number(invoice.total_amount), id: invoice.customer_id, org: ORG_ID },
+    )
+  })
+  const rows = await query(
+    'SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=:id AND i.org_id=:org',
+    { id: req.params.id, org: ORG_ID },
+  )
+  res.json(mapInvoice(rows[0]))
+}))
+
+router.patch('/invoices/:id/void', asyncHandler(async (req, res) => {
+  await inTransaction(async (connection) => {
+    const [invoices] = await connection.execute(
+      'SELECT * FROM invoices WHERE id=:id AND org_id=:org FOR UPDATE',
+      { id: req.params.id, org: ORG_ID },
+    )
+    const invoice = invoices[0]
+    if (!invoice) throw Object.assign(new Error('Invoice not found'), { status: 404 })
+    if (!['draft', 'sent', 'overdue'].includes(invoice.status)) {
+      throw Object.assign(new Error('Only unpaid draft or issued invoices can be voided'), { status: 409 })
+    }
+    if (Number(invoice.amount_paid) > 0) {
+      throw Object.assign(new Error('Invoices with payments cannot be voided'), { status: 409 })
+    }
+    await connection.execute("UPDATE invoices SET status='void' WHERE id=:id", { id: invoice.id })
+    if (invoice.status === 'sent' || invoice.status === 'overdue') {
+      await connection.execute(
+        'UPDATE customers SET lifetime_value=GREATEST(lifetime_value-:amount,0) WHERE id=:id AND org_id=:org',
+        { amount: Number(invoice.total_amount), id: invoice.customer_id, org: ORG_ID },
+      )
+    }
   })
   const rows = await query(
     'SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=:id AND i.org_id=:org',
@@ -1279,6 +1456,58 @@ router.post(
   }),
 )
 
+router.patch(
+  '/contracts/:id/activate',
+  asyncHandler(async (req, res) => {
+    const result = await query(
+      `UPDATE service_contracts SET status = 'active'
+       WHERE id = :id AND org_id = :org AND status = 'draft'`,
+      { id: req.params.id, org: ORG_ID },
+    )
+    if (!result.affectedRows) {
+      const rows = await query(
+        `SELECT status FROM service_contracts WHERE id = :id AND org_id = :org`,
+        { id: req.params.id, org: ORG_ID },
+      )
+      if (!rows[0]) throw Object.assign(new Error('Contract not found'), { status: 404 })
+      throw Object.assign(new Error('Only draft contracts can be activated'), { status: 409 })
+    }
+    const rows = await query(
+      `SELECT sc.*, c.name AS customer_name
+       FROM service_contracts sc JOIN customers c ON c.id = sc.customer_id
+       WHERE sc.id = :id AND sc.org_id = :org`,
+      { id: req.params.id, org: ORG_ID },
+    )
+    res.json(mapContract(rows[0]))
+  }),
+)
+
+router.patch(
+  '/contracts/:id/cancel',
+  asyncHandler(async (req, res) => {
+    const result = await query(
+      `UPDATE service_contracts SET status = 'cancelled'
+       WHERE id = :id AND org_id = :org AND status IN ('draft','active')`,
+      { id: req.params.id, org: ORG_ID },
+    )
+    if (!result.affectedRows) {
+      const rows = await query(
+        `SELECT status FROM service_contracts WHERE id = :id AND org_id = :org`,
+        { id: req.params.id, org: ORG_ID },
+      )
+      if (!rows[0]) throw Object.assign(new Error('Contract not found'), { status: 404 })
+      throw Object.assign(new Error('Only draft or active contracts can be cancelled'), { status: 409 })
+    }
+    const rows = await query(
+      `SELECT sc.*, c.name AS customer_name
+       FROM service_contracts sc JOIN customers c ON c.id = sc.customer_id
+       WHERE sc.id = :id AND sc.org_id = :org`,
+      { id: req.params.id, org: ORG_ID },
+    )
+    res.json(mapContract(rows[0]))
+  }),
+)
+
 // ---- Service requests ----
 router.get(
   '/service-requests',
@@ -1304,6 +1533,14 @@ router.post(
   '/service-requests',
   asyncHandler(async (req, res) => {
     const body = req.body ?? {}
+    const customerId = String(body.customerId || '').trim()
+    if (!customerId) throw Object.assign(new Error('Customer is required'), { status: 400 })
+    const customers = await query(
+      `SELECT id FROM customers WHERE id = :id AND org_id = :org`,
+      { id: customerId, org: ORG_ID },
+    )
+    if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 400 })
+
     const id = uuid()
     const countRows = await query(
       `SELECT COUNT(*) AS c FROM service_requests WHERE org_id = :org`,
@@ -1316,9 +1553,9 @@ router.post(
     if (!contractNo) {
       const contracts = await query(
         `SELECT id, contract_no FROM service_contracts
-         WHERE customer_id = :customerId AND status = 'active'
+         WHERE org_id = :org AND customer_id = :customerId AND status = 'active'
          ORDER BY start_date DESC LIMIT 1`,
-        { customerId: body.customerId },
+        { org: ORG_ID, customerId },
       )
       if (contracts[0]) {
         contractId = contracts[0].id
@@ -1328,10 +1565,16 @@ router.post(
 
     let assetId = null
     if (body.assetTag) {
-      const assets = await query(`SELECT id FROM assets WHERE asset_tag = :tag LIMIT 1`, {
-        tag: body.assetTag,
-      })
-      assetId = assets[0]?.id ?? null
+      const assets = await query(
+        `SELECT id FROM assets
+         WHERE asset_tag = :tag AND org_id = :org AND customer_id = :customerId
+         LIMIT 1`,
+        { tag: body.assetTag, org: ORG_ID, customerId },
+      )
+      if (!assets[0]) {
+        throw Object.assign(new Error('Asset must belong to the selected customer'), { status: 400 })
+      }
+      assetId = assets[0].id
     }
 
     const now = new Date()
@@ -1348,7 +1591,7 @@ router.post(
         id,
         org: ORG_ID,
         requestNo,
-        customerId: body.customerId,
+        customerId,
         assetId,
         assetTag: body.assetTag || null,
         contractId,
@@ -1413,57 +1656,88 @@ router.post(
   asyncHandler(async (req, res) => {
     const body = req.body ?? {}
     const id = uuid()
-    const countRows = await query(
-      `SELECT COUNT(*) AS c FROM field_service_work_orders WHERE org_id = :org`,
-      { org: ORG_ID },
-    )
-    const workOrderNo = body.workOrderNo || `WO-${4400 + Number(countRows[0].c) + 1}`
+    await inTransaction(async (connection) => {
+      const [requests] = await connection.execute(
+        `SELECT sr.*, c.name AS customer_name
+         FROM service_requests sr
+         JOIN customers c ON c.id = sr.customer_id
+         WHERE sr.request_no = :requestNo AND sr.org_id = :org
+         LIMIT 1 FOR UPDATE`,
+        { requestNo: body.requestNo, org: ORG_ID },
+      )
+      const request = requests[0]
+      if (!request) throw Object.assign(new Error('Service request not found'), { status: 400 })
+      if (['resolved', 'closed', 'cancelled'].includes(request.status)) {
+        throw Object.assign(new Error('A work order cannot be created for a closed service request'), { status: 409 })
+      }
 
-    const requests = await query(
-      `SELECT sr.*, c.name AS customer_name
-       FROM service_requests sr
-       JOIN customers c ON c.id = sr.customer_id
-       WHERE sr.request_no = :requestNo
-       LIMIT 1`,
-      { requestNo: body.requestNo },
-    )
-    const request = requests[0]
-    if (!request) {
-      res.status(400).json({ error: 'Service request not found' })
-      return
-    }
+      const [openOrders] = await connection.execute(
+        `SELECT id FROM field_service_work_orders
+         WHERE service_request_id = :requestId AND org_id = :org
+           AND status IN ('scheduled','en_route','on_site')
+         LIMIT 1 FOR UPDATE`,
+        { requestId: request.id, org: ORG_ID },
+      )
+      if (openOrders[0]) {
+        throw Object.assign(new Error('An open work order already exists for this service request'), { status: 409 })
+      }
 
-    const techs = await query(
-      `SELECT * FROM field_technicians WHERE full_name = :name LIMIT 1`,
-      { name: body.technician || '' },
-    )
-    const tech = techs[0]
+      const [techs] = body.technicianId
+        ? await connection.execute(
+          `SELECT ft.* FROM field_technicians ft
+           JOIN users u ON u.id = ft.user_id
+           WHERE ft.id = :technicianId AND u.org_id = :org LIMIT 1`,
+          { technicianId: body.technicianId, org: ORG_ID },
+        )
+        : await connection.execute(
+          `SELECT ft.* FROM field_technicians ft
+           JOIN users u ON u.id = ft.user_id
+           WHERE ft.full_name = :name AND u.org_id = :org LIMIT 1`,
+          { name: body.technician || '', org: ORG_ID },
+        )
+      const tech = techs[0]
+      if (!tech) throw Object.assign(new Error('Choose a valid technician'), { status: 400 })
+      if (Number(tech.is_available) === 0) {
+        throw Object.assign(new Error('The selected technician is unavailable'), { status: 409 })
+      }
 
-    await query(
-      `INSERT INTO field_service_work_orders
-       (id, org_id, work_order_no, service_request_id, request_no, technician_id, technician_name,
-        customer_name, status, priority, scheduled_start, scheduled_end, site_name)
-       VALUES
-       (:id, :org, :workOrderNo, :serviceRequestId, :requestNo, :technicianId, :technicianName,
-        :customerName, 'scheduled', :priority, :scheduledStart, :scheduledEnd, :site)`,
-      {
-        id,
-        org: ORG_ID,
-        workOrderNo,
-        serviceRequestId: request.id,
-        requestNo: request.request_no,
-        technicianId: tech?.id ?? null,
-        technicianName: body.technician || tech?.full_name || 'Unassigned',
-        customerName: request.customer_name,
-        priority: request.priority || 'medium',
-        scheduledStart: (body.scheduledStart || '').replace('T', ' '),
-        scheduledEnd: (body.scheduledEnd || '').replace('T', ' '),
-        site: body.site || 'Customer site',
-      },
-    )
+      const [countRows] = await connection.execute(
+        `SELECT COUNT(*) AS c FROM field_service_work_orders WHERE org_id = :org`,
+        { org: ORG_ID },
+      )
+      const workOrderNo = body.workOrderNo || `WO-${4400 + Number(countRows[0].c) + 1}`
+      await connection.execute(
+        `INSERT INTO field_service_work_orders
+         (id, org_id, work_order_no, service_request_id, request_no, technician_id, technician_name,
+          customer_name, status, priority, scheduled_start, scheduled_end, site_name)
+         VALUES
+         (:id, :org, :workOrderNo, :serviceRequestId, :requestNo, :technicianId, :technicianName,
+          :customerName, 'scheduled', :priority, :scheduledStart, :scheduledEnd, :site)`,
+        {
+          id,
+          org: ORG_ID,
+          workOrderNo,
+          serviceRequestId: request.id,
+          requestNo: request.request_no,
+          technicianId: tech.id,
+          technicianName: tech.full_name,
+          customerName: request.customer_name,
+          priority: request.priority || 'medium',
+          scheduledStart: (body.scheduledStart || '').replace('T', ' '),
+          scheduledEnd: (body.scheduledEnd || '').replace('T', ' '),
+          site: body.site || 'Customer site',
+        },
+      )
+      await connection.execute(
+        "UPDATE service_requests SET status='assigned' WHERE id=:id AND org_id=:org AND status IN ('open','assigned')",
+        { id: request.id, org: ORG_ID },
+      )
+    })
 
-    const rows = await query(`SELECT * FROM field_service_work_orders WHERE id = :id`, { id })
-    await query("UPDATE service_requests SET status='assigned' WHERE id=:id AND status IN ('open','assigned')", { id: request.id })
+    const rows = await query(
+      `SELECT * FROM field_service_work_orders WHERE id = :id AND org_id = :org`,
+      { id, org: ORG_ID },
+    )
     res.status(201).json(mapWorkOrder(rows[0]))
   }),
 )
@@ -1485,15 +1759,20 @@ router.patch(
         throw Object.assign(new Error('You can only update work assigned to you'), { status: 403 })
       }
       const idx = flow.indexOf(current.status)
-      if (idx < 0 || idx >= flow.length - 1) return
+      if (idx < 0 || idx >= flow.length - 1) {
+        throw Object.assign(new Error('This work order cannot advance further'), { status: 409 })
+      }
       const next = flow[idx + 1]
-      await connection.execute(
+      const [result] = await connection.execute(
         `UPDATE field_service_work_orders SET status=:status,
            actual_start=CASE WHEN :status='on_site' THEN COALESCE(actual_start,CURRENT_TIMESTAMP(3)) ELSE actual_start END,
            actual_end=CASE WHEN :status='completed' THEN CURRENT_TIMESTAMP(3) ELSE actual_end END
-         WHERE id=:id`,
-        { status: next, id: current.id },
+         WHERE id=:id AND org_id=:org AND status=:currentStatus`,
+        { status: next, id: current.id, org: ORG_ID, currentStatus: current.status },
       )
+      if (!result.affectedRows) {
+        throw Object.assign(new Error('Work order status changed; refresh and try again'), { status: 409 })
+      }
       if (next === 'on_site') await connection.execute("UPDATE service_requests SET status='in_progress' WHERE id=:id", { id: current.service_request_id })
       if (next === 'completed') await connection.execute("UPDATE service_requests SET status='resolved' WHERE id=:id", { id: current.service_request_id })
     })

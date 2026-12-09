@@ -81,7 +81,12 @@ export function authorize(req, res, next) {
     const receiving = /^\/purchase-orders\/[^/]+\/receive$/.test(path)
     allowed = approval ? false : read ? ['procurement', 'inventory', 'finance'].includes(role) : (receiving ? ['inventory', 'procurement'].includes(role) : role === 'procurement')
   }
-  else if (path.startsWith('/orders')) allowed = role === 'sales' || (read && ['finance', 'inventory'].includes(role))
+  else if (path.startsWith('/orders')) {
+    const invoiceFromOrder = /^\/orders\/[^/]+\/invoice$/.test(path)
+    allowed = role === 'sales'
+      || (invoiceFromOrder && role === 'finance' && method === 'POST')
+      || (read && ['finance', 'inventory'].includes(role))
+  }
   else if (path.startsWith('/invoices')) allowed = role === 'finance' || (read && role === 'sales')
   else if (path.startsWith('/assets') || path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'service_manager'
   else if (path.startsWith('/service-requests')) allowed = role === 'service_manager' || (role === 'field_tech' && read)
