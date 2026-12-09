@@ -110,7 +110,7 @@ export function FieldServices() {
     <div>
       <PageHeader
         title="Field services"
-        subtitle="Dispatch and work orders backed by MySQL."
+        subtitle="Assign technicians, coordinate schedules, and track work through completion."
         actions={canDispatch ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />

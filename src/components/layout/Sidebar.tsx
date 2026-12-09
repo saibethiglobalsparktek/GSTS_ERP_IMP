@@ -104,7 +104,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>}
 
       <div className="sidebar-footer">
-        <span className="environment-dot" /> Demo environment
         <strong>GSTS Custom ERP</strong>
         <span className="sidebar-role">{roleLabels[user.role]}</span>
       </div>

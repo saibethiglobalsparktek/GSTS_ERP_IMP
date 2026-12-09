@@ -67,7 +67,7 @@ export function Assets() {
     <div>
       <PageHeader
         title="Assets & installed base"
-        subtitle="Serialized equipment tracked in MySQL."
+        subtitle="Track serialized equipment installed at customer sites."
         actions={canManage ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />

@@ -132,7 +132,7 @@ export function Orders() {
     <div>
       <PageHeader
         title="Order management"
-        subtitle="Sales orders persisted in MySQL."
+        subtitle="Create customer orders and track fulfillment from confirmation to delivery."
         actions={canManageOrders ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />

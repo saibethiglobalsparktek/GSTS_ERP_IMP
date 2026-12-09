@@ -102,7 +102,7 @@ export function Invoices() {
     <div>
       <PageHeader
         title="Invoices"
-        subtitle="Billing and payments stored in MySQL."
+        subtitle="Issue invoices, record payments, and follow outstanding balances."
         actions={
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRight, Handshake, UsersRound } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -69,12 +70,12 @@ export function Dashboard() {
     <div>
       <PageHeader
         title="Operations dashboard"
-        subtitle="Live view across inventory, orders, billing, and field service (MySQL)."
+        subtitle="A live view of inventory, orders, billing, and service operations."
       />
 
       {error ? (
         <div className="panel" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
-          {error}. Start the API with <code>npm run server</code> after initializing MySQL.
+          Dashboard information is temporarily unavailable. Refresh the page or contact your administrator if the issue continues.
         </div>
       ) : null}
 
@@ -86,6 +87,14 @@ export function Dashboard() {
       </div>
 
       {leadStats && <>
+        <section className="dashboard-crm-banner" aria-label="Customer relationship management">
+          <div className="dashboard-crm-heading"><span className="crm-banner-icon"><UsersRound size={19} /></span><span><strong>Customer relationship management</strong><small>Connect prospect follow-ups, customer accounts, and ongoing service coverage.</small></span></div>
+          <nav className="dashboard-crm-links" aria-label="CRM pages">
+            <Link to="/leads">Leads <ArrowRight size={14} /></Link>
+            <Link to="/customers">Customers <ArrowRight size={14} /></Link>
+            <Link to="/contracts"><Handshake size={15} /> Contracts <ArrowRight size={14} /></Link>
+          </nav>
+        </section>
         <div className="panel-header" style={{ marginTop: '1rem' }}><h2>CRM overview</h2><Link to="/leads" className="btn btn-secondary">Manage leads</Link></div>
         <div className="stats-grid">
           <StatCard label="Total leads" value={leadStats.totalLeads} />

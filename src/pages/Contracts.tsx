@@ -83,7 +83,7 @@ export function Contracts() {
     <div>
       <PageHeader
         title="Service contracts"
-        subtitle="SLA and maintenance agreements in MySQL."
+        subtitle="Manage customer coverage, service commitments, and renewal dates."
         actions={canManage ?
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />

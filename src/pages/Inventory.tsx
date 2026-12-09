@@ -99,7 +99,7 @@ export function Inventory() {
     <div>
       <PageHeader
         title="Inventory"
-        subtitle="Stock positions from MySQL — reorder points and warehouse balances."
+        subtitle="Monitor stock levels, warehouse balances, and replenishment needs."
         actions={canManageStock ?
           <>
             <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(true)}>Adjust stock</button>
