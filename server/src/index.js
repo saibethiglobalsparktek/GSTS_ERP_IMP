@@ -15,18 +15,18 @@ const port = Number(process.env.API_PORT || 4000)
 const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173').split(',').map((origin) => origin.trim())
 app.use(cors({ origin: (origin, callback) => {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
-  return callback(new Error('Origin is not allowed'))
+  return callback(new Error(`Origin is not allowed: ${origin}`))
 } }))
 app.use(express.json())
 
 app.get('/', (_req, res) => {
-  res.json({ name: 'ForgeERP API', database: 'mysql' })
+  res.json({ name: 'ERP API', database: 'mysql' })
 })
 
 app.use('/api', router)
 
 app.use((err, _req, res, _next) => {
-  if (!err.status || err.status >= 500) console.error(err)
+  console.error(err)
   res.status(err.status || 500).json({
     error: err.message || 'Internal server error',
     code: err.code,
@@ -48,7 +48,7 @@ async function start() {
   }
 
   app.listen(port, '127.0.0.1', () => {
-    console.log(`ForgeERP API listening on http://127.0.0.1:${port}`)
+    console.log(`ERP API listening on http://127.0.0.1:${port}`)
   })
 }
 

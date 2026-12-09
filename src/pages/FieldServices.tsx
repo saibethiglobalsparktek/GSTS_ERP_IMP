@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -10,22 +10,29 @@ import type { FieldWorkOrder, Product, ServiceRequest } from '../types'
 import { dateTimeInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 
+type Technician = { id: string; name: string; is_available: number }
+
 export function FieldServices() {
   const { user } = useAuth()
   const canDispatch = user.role === 'admin' || user.role === 'service_manager'
   const [rows, setRows] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [products, setProducts] = useState<Product[]>([])
-  const [technicians, setTechnicians] = useState<string[]>([])
+  const [technicians, setTechnicians] = useState<Technician[]>([])
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
+  const [advancingId, setAdvancingId] = useState<string | null>(null)
   const [partOrder, setPartOrder] = useState<FieldWorkOrder | null>(null)
+  const [partError, setPartError] = useState<string | null>(null)
+  const [recordingPart, setRecordingPart] = useState(false)
   const [partForm, setPartForm] = useState({ productId: '', quantity: '1' })
   const [form, setForm] = useState({
     requestNo: '',
-    technician: '',
+    technicianId: '',
     site: '',
     scheduledStart: dateTimeInputValue(0, 9),
     scheduledEnd: dateTimeInputValue(0, 12),
@@ -43,18 +50,29 @@ export function FieldServices() {
       setRequests(serviceRequests)
       setProducts(productRows.filter((product) => product.productType !== 'service'))
       setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
-      if (techRows.length) {
-        setTechnicians(techRows.map((t) => t.name))
-        setForm((f) => ({ ...f, technician: f.technician || techRows[0].name, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
-      } else {
-        setForm((f) => ({ ...f, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
-      }
+      const orderedTechnicians = [...techRows].sort((a, b) => Number(b.is_available) - Number(a.is_available))
+      setTechnicians(orderedTechnicians)
+      const schedulableRequests = serviceRequests.filter((request) =>
+        ['open', 'assigned', 'in_progress', 'on_hold'].includes(request.status)
+        && !workOrders.some((order) => order.requestNo === request.requestNo && ['scheduled', 'en_route', 'on_site'].includes(order.status)),
+      )
+      setForm((current) => ({
+        ...current,
+        technicianId: orderedTechnicians.some((technician) => technician.id === current.technicianId && technician.is_available)
+          ? current.technicianId
+          : orderedTechnicians.find((technician) => technician.is_available)?.id || '',
+        requestNo: schedulableRequests.some((request) => request.requestNo === current.requestNo)
+          ? current.requestNo
+          : schedulableRequests[0]?.requestNo || '',
+      }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load field services')
     }
   }
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void load()
+  }, [])
 
   const filtered = useMemo(() => {
     return rows.filter((w) => {
@@ -69,7 +87,15 @@ export function FieldServices() {
     })
   }, [rows, query, status])
 
+  const schedulableRequests = useMemo(() => requests.filter((request) =>
+    ['open', 'assigned', 'in_progress', 'on_hold'].includes(request.status)
+    && !rows.some((order) => order.requestNo === request.requestNo && ['scheduled', 'en_route', 'on_site'].includes(order.status)),
+  ), [requests, rows])
+  const availableTechnicians = technicians.filter((technician) => technician.is_available)
+
   async function advanceStatus(id: string) {
+    if (advancingId) return
+    setAdvancingId(id)
     try {
       const updated = await api.advanceWorkOrder(id)
       setRows((prev) => prev.map((w) => (w.id === id ? updated : w)))
@@ -77,14 +103,24 @@ export function FieldServices() {
       if (requestStatus) setRequests((current) => current.map((request) => request.requestNo === updated.requestNo ? { ...request, status: requestStatus } : request))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to advance work order')
+    } finally {
+      setAdvancingId(null)
     }
   }
 
-  async function createWorkOrder() {
+  async function createWorkOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setScheduleError(null)
+    if (new Date(form.scheduledEnd) <= new Date(form.scheduledStart)) {
+      setScheduleError('The end time must be after the start time.')
+      return
+    }
+
+    setScheduling(true)
     try {
       const created = await api.createWorkOrder({
         requestNo: form.requestNo,
-        technician: form.technician,
+        technicianId: form.technicianId,
         site: form.site,
         scheduledStart: form.scheduledStart,
         scheduledEnd: form.scheduledEnd,
@@ -93,26 +129,34 @@ export function FieldServices() {
       setRequests((current) => current.map((request) => request.requestNo === created.requestNo ? { ...request, status: 'assigned' } : request))
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to schedule work order')
+      setScheduleError(err instanceof Error ? err.message : 'Failed to schedule work order')
+    } finally {
+      setScheduling(false)
     }
   }
 
   async function recordPart() {
-    if (!partOrder) return
+    if (!partOrder || recordingPart) return
+    setRecordingPart(true)
+    setPartError(null)
     try {
       await api.recordWorkOrderPart(partOrder.id, { productId: partForm.productId, quantity: Number(partForm.quantity) })
       setPartOrder(null)
       await load()
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not record part usage') }
+    } catch (err) {
+      setPartError(err instanceof Error ? err.message : 'Could not record part usage')
+    } finally {
+      setRecordingPart(false)
+    }
   }
 
   return (
     <div>
       <PageHeader
         title="Field services"
-        subtitle="Assign technicians, coordinate schedules, and track work through completion."
+        subtitle="Dispatch and work orders backed by MySQL."
         actions={canDispatch ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setScheduleError(null); setOpen(true) }}>
             <Plus size={16} />
             Schedule work order
           </button>
@@ -134,13 +178,13 @@ export function FieldServices() {
       <div className="grid-3" style={{ marginBottom: '1rem' }}>
         {technicians.map((tech) => {
           const assigned = rows.filter(
-            (w) => w.technician === tech && w.status !== 'completed' && w.status !== 'cancelled',
+            (w) => w.technician === tech.name && w.status !== 'completed' && w.status !== 'cancelled',
           )
           return (
-            <div className="panel" key={tech}>
+            <div className="panel" key={tech.id}>
               <div className="panel-header">
-                <h2>{tech}</h2>
-                <StatusBadge value={assigned.length ? 'in_service' : 'active'} />
+                <h2>{tech.name}</h2>
+                <StatusBadge value={!tech.is_available ? 'unavailable' : assigned.length ? 'in_service' : 'active'} />
               </div>
               <ul className="list-plain">
                 {assigned.length === 0 ? (
@@ -181,6 +225,7 @@ export function FieldServices() {
                   </div>
                 </div>
               ))}
+            {filtered.filter((w) => w.status !== 'completed').length === 0 && <div className="muted">No active dispatches.</div>}
           </div>
         </div>
       </div>
@@ -202,6 +247,7 @@ export function FieldServices() {
               <option value="en_route">En route</option>
               <option value="on_site">On site</option>
               <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
             </select>
           </label>
         </div>
@@ -240,13 +286,14 @@ export function FieldServices() {
                   <td>
                     {w.status !== 'completed' && w.status !== 'cancelled' ? (
                       <div style={{ display: 'flex', gap: '.4rem' }}>
-                        {w.status === 'on_site' && <button className="btn btn-secondary" type="button" onClick={() => setPartOrder(w)}>Use part</button>}
-                        <button className="btn btn-secondary" type="button" onClick={() => void advanceStatus(w.id)}>Advance</button>
+                        {w.status === 'on_site' && <button className="btn btn-secondary" type="button" onClick={() => { setPartError(null); setPartOrder(w) }}>Use part</button>}
+                        <button className="btn btn-secondary" type="button" disabled={advancingId !== null} onClick={() => void advanceStatus(w.id)}>{advancingId === w.id ? 'Advancing…' : 'Advance'}</button>
                       </div>
                     ) : null}
                   </td>
                 </tr>
               ))}
+              {filtered.length === 0 && <tr><td colSpan={9} className="muted">{rows.length ? 'No work orders match the current filters.' : 'No work orders yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -255,68 +302,95 @@ export function FieldServices() {
       {canDispatch && <Modal
         title="Schedule work order"
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!scheduling) setOpen(false) }}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={scheduling}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createWorkOrder()}>
-              Schedule
+            <button
+              className="btn btn-primary"
+              type="submit"
+              form="schedule-work-order"
+              disabled={scheduling || schedulableRequests.length === 0 || availableTechnicians.length === 0}
+            >
+              {scheduling ? 'Scheduling…' : 'Schedule work order'}
             </button>
           </>
         }
       >
-        <div className="form-grid">
-          <div className="form-row">
-            <label>Service request</label>
-            <select
-              value={form.requestNo}
-              onChange={(e) => setForm({ ...form, requestNo: e.target.value })}
-            >
-              {requests.map((r) => (
-                <option key={r.id} value={r.requestNo}>
-                  {r.requestNo} — {r.subject}
-                </option>
-              ))}
-            </select>
+        <form id="schedule-work-order" className="schedule-work-order-form" onSubmit={(event) => void createWorkOrder(event)}>
+          <p className="schedule-intro">Assign a service request, technician, and visit window. The work order number is generated automatically.</p>
+          {scheduleError && <p className="schedule-error" role="alert">{scheduleError}</p>}
+          {schedulableRequests.length === 0 && <p className="schedule-error" role="status">There are no service requests available to schedule.</p>}
+          {availableTechnicians.length === 0 && <p className="schedule-error" role="status">There are no technicians available to assign.</p>}
+          <div className="form-grid">
+            <div className="form-row schedule-full">
+              <label htmlFor="schedule-request">Service request</label>
+              <select
+                id="schedule-request"
+                required
+                value={form.requestNo}
+                onChange={(event) => setForm((current) => ({ ...current, requestNo: event.target.value }))}
+              >
+                <option value="" disabled>Select a service request</option>
+                {schedulableRequests.map((request) => (
+                  <option key={request.id} value={request.requestNo}>
+                    {request.requestNo} — {request.subject}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-technician">Technician</label>
+              <select
+                id="schedule-technician"
+                required
+                value={form.technicianId}
+                onChange={(event) => setForm((current) => ({ ...current, technicianId: event.target.value }))}
+              >
+                <option value="" disabled>Select a technician</option>
+                {technicians.map((technician) => <option key={technician.id} value={technician.id} disabled={!technician.is_available}>{technician.name}{technician.is_available ? '' : ' (unavailable)'}</option>)}
+              </select>
+            </div>
+            <div className="form-row schedule-full">
+              <label htmlFor="schedule-site">Service site</label>
+              <input
+                id="schedule-site"
+                required
+                maxLength={150}
+                placeholder="Enter the customer site or location"
+                value={form.site}
+                onChange={(event) => setForm((current) => ({ ...current, site: event.target.value }))}
+              />
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-start">Start time</label>
+              <input
+                id="schedule-start"
+                type="datetime-local"
+                required
+                value={form.scheduledStart}
+                onChange={(event) => setForm((current) => ({ ...current, scheduledStart: event.target.value }))}
+              />
+            </div>
+            <div className="form-row">
+              <label htmlFor="schedule-end">End time</label>
+              <input
+                id="schedule-end"
+                type="datetime-local"
+                required
+                min={form.scheduledStart}
+                value={form.scheduledEnd}
+                onChange={(event) => setForm((current) => ({ ...current, scheduledEnd: event.target.value }))}
+              />
+            </div>
           </div>
-          <div className="form-row">
-            <label>Technician</label>
-            <select
-              value={form.technician}
-              onChange={(e) => setForm({ ...form, technician: e.target.value })}
-            >
-              {technicians.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <div className="form-row">
-            <label>Site</label>
-            <input value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <label>Start</label>
-            <input
-              type="datetime-local"
-              value={form.scheduledStart}
-              onChange={(e) => setForm({ ...form, scheduledStart: e.target.value })}
-            />
-          </div>
-          <div className="form-row">
-            <label>End</label>
-            <input
-              type="datetime-local"
-              value={form.scheduledEnd}
-              onChange={(e) => setForm({ ...form, scheduledEnd: e.target.value })}
-            />
-          </div>
-        </div>
+        </form>
       </Modal>}
-      <Modal title={`Record part usage${partOrder ? ` · ${partOrder.workOrderNo}` : ''}`} open={Boolean(partOrder)} onClose={() => setPartOrder(null)} footer={<>
-        <button className="btn btn-secondary" type="button" onClick={() => setPartOrder(null)}>Cancel</button>
-        <button className="btn btn-primary" type="button" onClick={() => void recordPart()} disabled={!partForm.productId}>Record usage</button>
+      <Modal title={`Record part usage${partOrder ? ` · ${partOrder.workOrderNo}` : ''}`} open={Boolean(partOrder)} onClose={() => { if (!recordingPart) setPartOrder(null) }} error={partError} closeDisabled={recordingPart} footer={<>
+        <button className="btn btn-secondary" type="button" onClick={() => setPartOrder(null)} disabled={recordingPart}>Cancel</button>
+        <button className="btn btn-primary" type="button" onClick={() => void recordPart()} disabled={recordingPart || !partForm.productId}>{recordingPart ? 'Recording…' : 'Record usage'}</button>
       </>}>
         <div className="form-grid">
           <div className="form-row"><label>Part</label><select value={partForm.productId} onChange={(event) => setPartForm({ ...partForm, productId: event.target.value })}>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name} ({product.qtyAvailable} available)</option>)}</select></div>

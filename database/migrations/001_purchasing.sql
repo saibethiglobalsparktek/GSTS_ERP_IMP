@@ -10,7 +10,6 @@ CREATE TABLE IF NOT EXISTS vendors (
   UNIQUE KEY uq_vendors_org_no (org_id, vendor_no),
   CONSTRAINT fk_vendors_org FOREIGN KEY (org_id) REFERENCES organizations(id)
 );
-
 CREATE TABLE IF NOT EXISTS purchase_orders (
   id CHAR(36) PRIMARY KEY,
   org_id CHAR(36) NOT NULL,
@@ -41,4 +40,3 @@ CREATE TABLE IF NOT EXISTS purchase_order_lines (
   CONSTRAINT fk_pol_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE,
   CONSTRAINT fk_pol_product FOREIGN KEY (product_id) REFERENCES products(id)
 );
-

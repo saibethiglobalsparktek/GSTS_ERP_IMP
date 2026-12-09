@@ -119,7 +119,7 @@ export function Leads() {
         </> : <p className="muted">Select a lead to see details and history.</p>}
       </section>
     </div>
-    <Modal title={editing ? 'Edit lead' : 'Add lead'} description="Capture prospect details and set the next follow-up." open={open} onClose={() => setOpen(false)}>
+    <Modal title={editing ? 'Edit lead' : 'Add lead'} open={open} onClose={() => setOpen(false)}>
       <form className="form-grid" onSubmit={(e) => void save(e)}>
         <label className="form-row"><span>Name *</span><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
         <label className="form-row"><span>Company</span><input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></label>

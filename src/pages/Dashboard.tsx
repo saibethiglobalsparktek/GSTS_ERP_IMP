@@ -5,10 +5,10 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { api } from '../api/client'
-import { formatCurrency, formatDateTime } from '../utils/format'
-import type { DashboardStats, FieldWorkOrder, Invoice, ServiceRequest } from '../types'
-import type { LeadDashboard } from '../types'
+import { canAccessRoute } from '../auth/roles'
 import { useAuth } from '../auth/AuthGate'
+import { formatCurrency, formatDateTime } from '../utils/format'
+import type { DashboardStats, FieldWorkOrder, Invoice, LeadDashboard, ServiceRequest } from '../types'
 import { formatIndiaDateTime } from '../utils/format'
 
 const emptyStats: DashboardStats = {
@@ -24,41 +24,67 @@ const emptyStats: DashboardStats = {
 
 export function Dashboard() {
   const { user } = useAuth()
-  const canViewLeads = user.role === 'admin' || user.role === 'sales'
-  const canViewService = ['admin', 'service_manager', 'field_tech'].includes(user.role)
-  const canViewInvoices = ['admin', 'finance', 'sales'].includes(user.role)
+  const canViewWorkOrders = canAccessRoute(user.role, '/field-services')
+  const canViewServiceRequests = canAccessRoute(user.role, '/service-requests')
+  const canViewInvoices = canAccessRoute(user.role, '/invoices')
+  const canViewLeads = canAccessRoute(user.role, '/leads')
   const [stats, setStats] = useState<DashboardStats>(emptyStats)
   const [leadStats, setLeadStats] = useState<LeadDashboard | null>(null)
   const [workOrders, setWorkOrders] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
+      setLoading(true)
+      setError(null)
       try {
-        const [dashboard, wos, srs, invs, leadSummary] = await Promise.all([
+        const workOrdersRequest = canViewWorkOrders
+          ? api.getWorkOrders()
+          : Promise.resolve<FieldWorkOrder[]>([])
+        const serviceRequestsRequest = canViewServiceRequests
+          ? api.getServiceRequests()
+          : Promise.resolve<ServiceRequest[]>([])
+        const invoicesRequest = canViewInvoices
+          ? api.getInvoices()
+          : Promise.resolve<Invoice[]>([])
+        const leadDashboardRequest = canViewLeads
+          ? api.getLeadDashboard()
+          : Promise.resolve<LeadDashboard | null>(null)
+        const [dashboardResult, workOrdersResult, requestsResult, invoicesResult, leadDashboardResult] = await Promise.allSettled([
           api.dashboard(),
-          canViewService ? api.getWorkOrders() : Promise.resolve([]),
-          canViewService ? api.getServiceRequests() : Promise.resolve([]),
-          canViewInvoices ? api.getInvoices() : Promise.resolve([]),
-          canViewLeads ? api.getLeadDashboard() : Promise.resolve(null),
+          workOrdersRequest,
+          serviceRequestsRequest,
+          invoicesRequest,
+          leadDashboardRequest,
         ])
         if (cancelled) return
-        setStats(dashboard)
-        setWorkOrders(wos)
-        setRequests(srs)
-        setInvoices(invs)
-        setLeadStats(leadSummary)
+        if (dashboardResult.status === 'fulfilled') setStats(dashboardResult.value)
+        if (workOrdersResult.status === 'fulfilled') setWorkOrders(workOrdersResult.value)
+        if (requestsResult.status === 'fulfilled') setRequests(requestsResult.value)
+        if (invoicesResult.status === 'fulfilled') setInvoices(invoicesResult.value)
+        if (leadDashboardResult.status === 'fulfilled') setLeadStats(leadDashboardResult.value)
+        const failures = [dashboardResult, workOrdersResult, requestsResult, invoicesResult, leadDashboardResult]
+          .filter((result) => result.status === 'rejected')
+        if (failures.length) {
+          const statsFailed = dashboardResult.status === 'rejected'
+          setError(statsFailed
+            ? 'Dashboard totals could not be loaded. Some panels may still be available.'
+            : 'Some dashboard panels could not be loaded.')
+        }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load dashboard')
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [canViewInvoices, canViewLeads, canViewService])
+  }, [canViewInvoices, canViewLeads, canViewServiceRequests, canViewWorkOrders])
 
   const todaysJobs = workOrders.filter((w) => w.status !== 'completed' && w.status !== 'cancelled')
   const attention = requests
@@ -70,23 +96,30 @@ export function Dashboard() {
     <div>
       <PageHeader
         title="Operations dashboard"
-        subtitle="A live view of inventory, orders, billing, and service operations."
+        subtitle="Live view across inventory, orders, billing, and field service (MySQL)."
       />
 
       {error ? (
         <div className="panel" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
-          Dashboard information is temporarily unavailable. Refresh the page or contact your administrator if the issue continues.
+          {error}
         </div>
       ) : null}
 
       <div className="stats-grid">
-        <StatCard label="Open orders" value={stats.openOrders} meta="Awaiting fulfillment" />
-        <StatCard label="Low / out of stock" value={stats.lowStockItems} meta="Needs replenishment" />
-        <StatCard label="Overdue invoices" value={stats.overdueInvoices} meta="Collections focus" />
-        <StatCard label="Open service requests" value={stats.openServiceRequests} meta="CRM / field queue" />
+        <StatCard label="Open orders" value={loading ? '…' : stats.openOrders} meta="Awaiting fulfillment" />
+        <StatCard label="Low / out of stock" value={loading ? '…' : stats.lowStockItems} meta="Needs replenishment" />
+        <StatCard label="Overdue invoices" value={loading ? '…' : stats.overdueInvoices} meta="Collections focus" />
+        <StatCard label="Open service requests" value={loading ? '…' : stats.openServiceRequests} meta="CRM / field queue" />
       </div>
 
-      {leadStats && <>
+      <div className="stats-grid">
+        <StatCard label="Active contracts" value={loading ? '…' : stats.activeContracts} meta="Installed-base coverage" />
+        <StatCard label="Active work orders" value={loading ? '…' : stats.todaysWorkOrders} meta="Field technicians" />
+        <StatCard label="Revenue MTD" value={loading ? '…' : formatCurrency(stats.revenueMTD)} meta="Invoiced this month" />
+        <StatCard label="Inventory value" value={loading ? '…' : formatCurrency(stats.inventoryValue)} meta="On-hand at cost" />
+      </div>
+
+      {canViewLeads && leadStats && <>
         <section className="dashboard-crm-banner" aria-label="Customer relationship management">
           <div className="dashboard-crm-heading"><span className="crm-banner-icon"><UsersRound size={19} /></span><span><strong>Customer relationship management</strong><small>Connect prospect follow-ups, customer accounts, and ongoing service coverage.</small></span></div>
           <nav className="dashboard-crm-links" aria-label="CRM pages">
@@ -107,15 +140,8 @@ export function Dashboard() {
         </section>
       </>}
 
-      <div className="stats-grid">
-        <StatCard label="Active contracts" value={stats.activeContracts} meta="Installed-base coverage" />
-        <StatCard label="Active work orders" value={stats.todaysWorkOrders} meta="Field technicians" />
-        <StatCard label="Revenue MTD" value={formatCurrency(stats.revenueMTD)} meta="Invoiced this month" />
-        <StatCard label="Inventory value" value={formatCurrency(stats.inventoryValue)} meta="On-hand at cost" />
-      </div>
-
-      {canViewService && <div className="grid-2">
-        <section className="panel">
+      {canViewWorkOrders || canViewServiceRequests ? <div className="grid-2">
+        {canViewWorkOrders && <section className="panel">
           <div className="panel-header">
             <h2>Field service</h2>
             <Link to="/field-services" className="btn btn-secondary">
@@ -140,10 +166,12 @@ export function Dashboard() {
                 </div>
               </li>
             ))}
+            {!loading && todaysJobs.length === 0 && <li className="muted">No active field service jobs.</li>}
+            {loading && <li className="muted">Loading field service jobs…</li>}
           </ul>
-        </section>
+        </section>}
 
-        <section className="panel">
+        {canViewServiceRequests && <section className="panel">
           <div className="panel-header">
             <h2>Service queue</h2>
             <Link to="/service-requests" className="btn btn-secondary">
@@ -164,9 +192,11 @@ export function Dashboard() {
                 </div>
               </li>
             ))}
+            {!loading && attention.length === 0 && <li className="muted">No service requests need attention.</li>}
+            {loading && <li className="muted">Loading service queue…</li>}
           </ul>
-        </section>
-      </div>}
+        </section>}
+      </div> : null}
 
       {canViewInvoices && <section className="panel" style={{ marginTop: '1rem' }}>
         <div className="panel-header">
@@ -198,6 +228,8 @@ export function Dashboard() {
                   <td>{formatCurrency(inv.balanceDue)}</td>
                 </tr>
               ))}
+              {!loading && agingInvoices.length === 0 && <tr><td colSpan={5} className="muted">No invoices currently need collections attention.</td></tr>}
+              {loading && <tr><td colSpan={5} className="muted">Loading collections…</td></tr>}
             </tbody>
           </table>
         </div>

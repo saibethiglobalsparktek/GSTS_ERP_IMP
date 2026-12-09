@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatDate } from '../utils/format'
-import type { Asset, Customer } from '../types'
+import type { Asset, Customer, Product } from '../types'
 import { useAuth } from '../auth/AuthGate'
 
 export function Assets() {
@@ -14,14 +14,17 @@ export function Assets() {
   const canManage = user.role === 'admin' || user.role === 'service_manager'
   const [rows, setRows] = useState<Asset[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
+  const [products, setProducts] = useState<Product[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [modalError, setModalError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState('all')
   const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     customerId: '',
     name: '',
-    productName: 'X200 PLC Controller',
+    productName: '',
     serialNumber: '',
     location: '',
   })
@@ -29,10 +32,20 @@ export function Assets() {
   useEffect(() => {
     ;(async () => {
       try {
-        const [assetRows, customerRows] = await Promise.all([api.getAssets(), api.getCustomers()])
+        const [assetRows, customerRows, productRows] = await Promise.all([
+          api.getAssets(),
+          api.getCustomers(),
+          api.getProducts(),
+        ])
+        const stockProducts = productRows.filter((product) => product.productType !== 'service')
         setRows(assetRows)
         setCustomers(customerRows)
-        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '' }))
+        setProducts(stockProducts)
+        setForm((f) => ({
+          ...f,
+          customerId: customerRows[0]?.id ?? '',
+          productName: stockProducts[0]?.name ?? '',
+        }))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load assets')
       }
@@ -53,13 +66,21 @@ export function Assets() {
     })
   }, [rows, query, health])
 
-  async function addAsset() {
+  async function addAsset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setModalError(null)
     try {
       const created = await api.createAsset(form)
       setRows((prev) => [created, ...prev])
       setOpen(false)
+      setError(null)
+      setForm((current) => ({ ...current, name: '', serialNumber: '', location: '' }))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register asset')
+      setModalError(err instanceof Error ? err.message : 'Failed to register asset')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -67,9 +88,9 @@ export function Assets() {
     <div>
       <PageHeader
         title="Assets & installed base"
-        subtitle="Track serialized equipment installed at customer sites."
+        subtitle="Serialized equipment tracked in MySQL."
         actions={canManage ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setModalError(null); setOpen(true) }}>
             <Plus size={16} />
             Register asset
           </button>
@@ -146,6 +167,7 @@ export function Assets() {
                   </td>
                 </tr>
               ))}
+              {filtered.length === 0 && <tr><td colSpan={11} className="muted">{rows.length ? 'No assets match the current filters.' : 'No installed assets yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -154,22 +176,25 @@ export function Assets() {
       {canManage && <Modal
         title="Register installed asset"
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!saving) setOpen(false) }}
+        error={modalError}
+        closeDisabled={saving}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void addAsset()}>
-              Save asset
+            <button className="btn btn-primary" type="submit" form="register-asset" disabled={saving || !form.customerId || !form.productName || !form.name.trim() || !form.serialNumber.trim()}>
+              {saving ? 'Saving…' : 'Save asset'}
             </button>
           </>
         }
       >
-        <div className="form-grid">
+        <form id="register-asset" className="form-grid" onSubmit={(event) => void addAsset(event)}>
           <div className="form-row">
             <label>Customer</label>
             <select
+              required
               value={form.customerId}
               onChange={(e) => setForm({ ...form, customerId: e.target.value })}
             >
@@ -183,22 +208,23 @@ export function Assets() {
           <div className="form-row">
             <label>Product</label>
             <select
+              required
               value={form.productName}
               onChange={(e) => setForm({ ...form, productName: e.target.value })}
             >
-              <option>X200 PLC Controller</option>
-              <option>H500 Edge Gateway</option>
-              <option>P90 Pressure Transmitter</option>
-              <option>T40 Temperature Sensor</option>
+              <option value="" disabled>Select product</option>
+              {products.map((product) => <option key={product.id} value={product.name}>{product.sku} — {product.name}</option>)}
             </select>
+            {products.length === 0 && <small>No stock products are available.</small>}
           </div>
           <div className="form-row">
             <label>Asset name</label>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           <div className="form-row">
             <label>Serial number</label>
             <input
+              required
               value={form.serialNumber}
               onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
             />
@@ -210,7 +236,7 @@ export function Assets() {
               onChange={(e) => setForm({ ...form, location: e.target.value })}
             />
           </div>
-        </div>
+        </form>
       </Modal>}
     </div>
   )

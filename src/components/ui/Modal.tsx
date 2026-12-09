@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 
 interface ModalProps {
   title: string
@@ -6,40 +6,54 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
-  description?: string
+  error?: string | null
+  closeDisabled?: boolean
+  className?: string
 }
 
-export function Modal({ title, open, onClose, children, footer, description }: ModalProps) {
-  const titleId = useId()
+export function Modal({ title, open, onClose, children, footer, error, closeDisabled = false, className = '' }: ModalProps) {
   useEffect(() => {
     if (!open) return
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [open, onClose])
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !closeDisabled) onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [open, onClose, closeDisabled])
 
   if (!open) return null
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="presentation">
+    <div
+      className="modal-backdrop"
+      onClick={() => {
+        if (!closeDisabled) onClose()
+      }}
+      role="presentation"
+    >
       <div
-        className="modal"
+        className={`modal ${className}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="modal-header">
-          <div className="modal-heading">
-            <strong id={titleId}>{title}</strong>
-            {description && <span>{description}</span>}
-          </div>
-          <button className="btn btn-secondary" type="button" onClick={onClose}>
+        <header>
+          <strong>{title}</strong>
+          <button className="btn btn-secondary" type="button" onClick={onClose} disabled={closeDisabled}>
             Close
           </button>
         </header>
-        <div className="body modal-body">{children}</div>
-        {footer ? <footer className="modal-footer">{footer}</footer> : null}
+        <div className="body">
+          {error ? <p className="modal-error" role="alert">{error}</p> : null}
+          {children}
+        </div>
+        {footer ? <footer>{footer}</footer> : null}
       </div>
     </div>
   )

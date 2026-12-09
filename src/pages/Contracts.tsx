@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -19,6 +19,9 @@ export function Contracts() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [modalError, setModalError] = useState<string | null>(null)
+  const [actionId, setActionId] = useState<string | null>(null)
   const [form, setForm] = useState({
     customerId: '',
     name: '',
@@ -64,7 +67,10 @@ export function Contracts() {
     .filter((c) => c.status === 'active')
     .reduce((s, c) => s + c.annualValue, 0)
 
-  async function createContract() {
+  async function createContract(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaving(true)
+    setModalError(null)
     try {
       const created = await api.createContract({
         ...form,
@@ -75,7 +81,24 @@ export function Contracts() {
       setRows((prev) => [created, ...prev])
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create contract')
+      setModalError(err instanceof Error ? err.message : 'Failed to create contract')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function updateStatus(contract: ServiceContract, action: 'activate' | 'cancel') {
+    setActionId(contract.id)
+    setError(null)
+    try {
+      const updated = action === 'activate'
+        ? await api.activateContract(contract.id)
+        : await api.cancelContract(contract.id)
+      setRows((current) => current.map((row) => row.id === updated.id ? updated : row))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to ${action} contract`)
+    } finally {
+      setActionId(null)
     }
   }
 
@@ -83,9 +106,9 @@ export function Contracts() {
     <div>
       <PageHeader
         title="Service contracts"
-        subtitle="Manage customer coverage, service commitments, and renewal dates."
+        subtitle="SLA and maintenance agreements in MySQL."
         actions={canManage ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setModalError(null); setOpen(true) }}>
             <Plus size={16} />
             New contract
           </button>
@@ -121,6 +144,7 @@ export function Contracts() {
               <option value="active">Active</option>
               <option value="expired">Expired</option>
               <option value="cancelled">Cancelled</option>
+              <option value="renewed">Renewed</option>
             </select>
           </label>
         </div>
@@ -138,6 +162,7 @@ export function Contracts() {
                 <th>Assets</th>
                 <th>Annual value</th>
                 <th>Status</th>
+                {canManage && <th />}
               </tr>
             </thead>
             <tbody>
@@ -159,8 +184,13 @@ export function Contracts() {
                   <td>
                     <StatusBadge value={c.status} />
                   </td>
+                  {canManage && <td>
+                    {c.status === 'draft' && <button className="btn btn-secondary" type="button" disabled={actionId === c.id} onClick={() => void updateStatus(c, 'activate')}>{actionId === c.id ? 'Activating…' : 'Activate'}</button>}
+                    {c.status === 'active' && <button className="btn btn-secondary" type="button" disabled={actionId === c.id} onClick={() => void updateStatus(c, 'cancel')}>{actionId === c.id ? 'Cancelling…' : 'Cancel'}</button>}
+                  </td>}
                 </tr>
               ))}
+              {filtered.length === 0 && <tr><td colSpan={canManage ? 11 : 10} className="muted">{rows.length ? 'No contracts match the current filters.' : 'No service contracts yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -169,19 +199,21 @@ export function Contracts() {
       {canManage && <Modal
         title="New service contract"
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!saving) setOpen(false) }}
+        error={modalError}
+        closeDisabled={saving}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createContract()}>
-              Save draft
+            <button className="btn btn-primary" type="submit" form="create-contract" disabled={saving || !form.customerId || !form.name.trim()}>
+              {saving ? 'Saving…' : 'Save draft'}
             </button>
           </>
         }
       >
-        <div className="form-grid">
+        <form id="create-contract" className="form-grid" onSubmit={(event) => void createContract(event)}>
           <div className="form-row">
             <label>Customer</label>
             <select
@@ -262,7 +294,7 @@ export function Contracts() {
               onChange={(e) => setForm({ ...form, annualValue: e.target.value })}
             />
           </div>
-        </div>
+        </form>
       </Modal>}
     </div>
   )

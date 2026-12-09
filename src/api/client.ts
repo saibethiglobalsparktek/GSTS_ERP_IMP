@@ -37,6 +37,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   })
 
   if (!response.ok) {
+    if (response.status === 401) {
+      const hadToken = Boolean(sessionStorage.getItem(AUTH_TOKEN_KEY))
+      sessionStorage.removeItem(AUTH_TOKEN_KEY)
+      if (hadToken) window.dispatchEvent(new Event('forge-erp-auth-expired'))
+    }
     let message = `Request failed (${response.status})`
     try {
       const body = await response.json()
@@ -106,6 +111,10 @@ export const api = {
   getContracts: () => request<ServiceContract[]>('/contracts'),
   createContract: (body: Record<string, unknown>) =>
     request<ServiceContract>('/contracts', { method: 'POST', body: JSON.stringify(body) }),
+  activateContract: (id: string) =>
+    request<ServiceContract>(`/contracts/${id}/activate`, { method: 'PATCH' }),
+  cancelContract: (id: string) =>
+    request<ServiceContract>(`/contracts/${id}/cancel`, { method: 'PATCH' }),
 
   getServiceRequests: () => request<ServiceRequest[]>('/service-requests'),
   createServiceRequest: (body: Record<string, unknown>) =>

@@ -19,6 +19,8 @@ export function Customers() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [modalError, setModalError] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: '',
     industry: '',
@@ -60,9 +62,22 @@ export function Customers() {
     })
   }, [rows, query, status])
 
-  const selected = rows.find((c) => c.id === selectedId) ?? filtered[0]
+  useEffect(() => {
+    if (filtered.length === 0) {
+      setSelectedId(null)
+      return
+    }
+    if (!selectedId || !filtered.some((customer) => customer.id === selectedId)) {
+      setSelectedId(filtered[0].id)
+    }
+  }, [filtered, selectedId])
+
+  const selected = filtered.find((c) => c.id === selectedId) ?? null
 
   async function addCustomer() {
+    if (saving) return
+    setSaving(true)
+    setModalError(null)
     try {
       if (editing && selected) {
         const updated = await api.updateCustomer(selected.id, { ...form, creditLimit: Number(form.creditLimit) })
@@ -75,9 +90,10 @@ export function Customers() {
       setOpen(false)
       setEditing(false)
       setForm(emptyForm())
-      setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create customer')
+      setModalError(err instanceof Error ? err.message : 'Failed to create customer')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -85,9 +101,9 @@ export function Customers() {
     <div>
       <PageHeader
         title="Customers"
-        subtitle="Manage customer profiles, account status, and commercial relationships."
+        subtitle="CRM accounts loaded from MySQL."
         actions={canManageCustomers ?
-          <button className="btn btn-primary" type="button" onClick={() => { setEditing(false); setForm(emptyForm()); setError(null); setOpen(true) }}>
+          <button className="btn btn-primary" type="button" onClick={() => { setEditing(false); setForm(emptyForm()); setModalError(null); setOpen(true) }}>
             <Plus size={16} />
             Add customer
           </button>
@@ -158,6 +174,7 @@ export function Customers() {
                     </td>
                   </tr>
                 ))}
+                {filtered.length === 0 && <tr><td colSpan={5} className="muted">{rows.length ? 'No customers match the current filters.' : 'No customers yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -171,7 +188,7 @@ export function Customers() {
               setForm({ name: selected.name, industry: selected.industry, email: selected.email, phone: selected.phone,
                 city: selected.city, state: selected.state, status: selected.status,
                 creditLimit: String(selected.creditLimit), paymentTerms: selected.paymentTerms })
-              setEditing(true); setOpen(true)
+              setEditing(true); setModalError(null); setOpen(true)
             }}>Edit account</button>}
           </div>
           {selected ? (
@@ -236,14 +253,16 @@ export function Customers() {
       {canManageCustomers && <Modal
         title={editing ? 'Edit customer' : 'Add customer'}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!saving) setOpen(false) }}
+        error={modalError}
+        closeDisabled={saving}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void addCustomer()}>
-              {editing ? 'Save changes' : 'Save customer'}
+            <button className="btn btn-primary" type="button" onClick={() => void addCustomer()} disabled={saving || !form.name.trim()}>
+              {saving ? 'Saving…' : editing ? 'Save changes' : 'Save customer'}
             </button>
           </>
         }
@@ -287,7 +306,7 @@ export function Customers() {
           </div>
           <div className="form-row"><label>Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Customer['status'] })}><option value="prospect">Prospect</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
           <div className="form-row"><label>Credit limit</label><input type="number" min="0" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: e.target.value })} /></div>
-          <div className="form-row"><label>Payment terms</label><select value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option></select></div>
+          <div className="form-row"><label>Payment terms</label><select value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}><option>Due on receipt</option><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option></select></div>
         </div>
       </Modal>}
     </div>

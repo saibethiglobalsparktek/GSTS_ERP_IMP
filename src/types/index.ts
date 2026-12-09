@@ -25,6 +25,7 @@ export interface Customer {
   paymentTerms: string
   openOrders: number
   lifetimeValue: number
+  billingAddress?: string
 }
 
 export interface Product {
@@ -43,6 +44,7 @@ export interface Product {
   warehouse: string
   isSerialized: boolean
   status: 'in_stock' | 'low_stock' | 'out_of_stock'
+  taxRate?: number
 }
 
 export interface SalesOrder {
@@ -165,18 +167,44 @@ export interface DashboardStats {
 }
 
 export interface Lead {
-  id: string; leadNo: string; name: string; company: string | null; email: string | null;
-  phone: string | null; source: string | null; status: 'new' | 'contacted' | 'qualified' | 'unqualified' | 'won' | 'lost';
-  followUpAt: string | null; assignedTo: string | null; assignedName: string | null;
-  createdBy: string; createdByName: string; createdAt: string; updatedAt: string;
+  id: string
+  leadNo: string
+  name: string
+  company: string | null
+  email: string | null
+  phone: string | null
+  source: string | null
+  status: 'new' | 'contacted' | 'qualified' | 'unqualified' | 'won' | 'lost'
+  followUpAt: string | null
+  assignedTo: string | null
+  assignedName: string | null
+  createdBy: string
+  createdByName: string
+  createdAt: string
+  updatedAt: string
 }
+
 export interface LeadDashboard {
-  totalLeads: number; totalCustomers: number; openLeads: number; unassignedLeads: number;
-  pendingFollowUps: number; recentActivities: { id: string; type: string; details: string; createdAt: string; leadId: string; leadNo: string; leadName: string; userName: string }[];
+  totalLeads: number
+  totalCustomers: number
+  openLeads: number
+  unassignedLeads: number
+  pendingFollowUps: number
+  recentActivities: {
+    id: string
+    type: string
+    details: string
+    createdAt: string
+    leadId: string
+    leadNo: string
+    leadName: string
+    userName: string
+  }[]
 }
+
 export interface LeadHistory {
-  assignments: { action: string; createdAt: string; assignedByName: string; assignedToName: string | null }[];
-  activities: { type: string; details: string; createdAt: string; userName: string }[];
+  assignments: { action: string; createdAt: string; assignedByName: string; assignedToName: string | null }[]
+  activities: { type: string; details: string; createdAt: string; userName: string }[]
 }
 
 export interface Vendor {
@@ -199,6 +227,7 @@ export interface PurchaseOrder {
   expectedDate: string | null
   subtotal: number
   lineCount: number
+  createdById?: string
   createdBy?: string
   approvedBy?: string
   approvedAt?: string | null

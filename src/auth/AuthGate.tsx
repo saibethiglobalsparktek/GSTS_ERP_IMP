@@ -32,7 +32,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (token) {
           try {
             const current = await api.currentUser()
-            if (active) { setUser(current); setChecking(false); return }
+            if (active) { setUser(current); setNeedsSetup(false); setChecking(false); return }
           } catch { sessionStorage.removeItem(AUTH_TOKEN_KEY) }
         }
         const status = await api.authStatus()
@@ -42,13 +42,33 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
     }
     void initialize()
-    return () => { active = false }
+    function onAuthExpired() {
+      setUser(null)
+      setPassword('')
+      setConfirmation('')
+      void api.authStatus()
+        .then((status) => setNeedsSetup(status.needsSetup))
+        .catch(() => setNeedsSetup(false))
+    }
+    window.addEventListener('forge-erp-auth-expired', onAuthExpired)
+    return () => {
+      active = false
+      window.removeEventListener('forge-erp-auth-expired', onAuthExpired)
+    }
   }, [])
 
-  function logout() {
+  async function logout() {
     sessionStorage.removeItem(AUTH_TOKEN_KEY)
     setUser(null)
     setPassword('')
+    setConfirmation('')
+    setError('')
+    try {
+      const status = await api.authStatus()
+      setNeedsSetup(status.needsSetup)
+    } catch {
+      setNeedsSetup(false)
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -61,6 +81,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         ? await api.setupAdmin({ password })
         : await api.login({ email, password })
       sessionStorage.setItem(AUTH_TOKEN_KEY, result.token)
+      setNeedsSetup(false)
       setUser(result.user)
     } catch (err) { setError(err instanceof Error ? err.message : 'Sign in failed') }
     finally { setBusy(false) }

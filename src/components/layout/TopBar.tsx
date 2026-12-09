@@ -1,4 +1,4 @@
-import { Bell, LogOut, Search, X } from 'lucide-react'
+import { Bell, LogOut, Menu, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthGate'
@@ -17,7 +17,7 @@ const pageNames: Record<string, string> = {
 type SearchResult = { title: string; detail: string; to: string; type: string }
 type AlertItem = { label: string; detail: string; to: string; count: number }
 
-export function TopBar() {
+export function TopBar({ onMenuClick }: { onMenuClick?: () => void }) {
   const { user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -100,6 +100,9 @@ export function TopBar() {
 
   return (
     <header className="topbar">
+      <button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-controls="primary-navigation" onClick={onMenuClick}>
+        <Menu size={19} />
+      </button>
       <div className="topbar-context"><span>GSTS CUSTOM ERP</span><strong>{pageName}</strong></div>
       <div className="topbar-search-wrap" ref={searchRef}>
         <div className="topbar-search">
@@ -123,7 +126,6 @@ export function TopBar() {
       </div>
       <Modal
         title="Sign out of GSTS Custom ERP?"
-        description="You will need to sign in again to access your workspace."
         open={signOutOpen}
         onClose={() => setSignOutOpen(false)}
         footer={<>

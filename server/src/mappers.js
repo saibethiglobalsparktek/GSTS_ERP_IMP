@@ -19,6 +19,7 @@ export function mapCustomer(row) {
     paymentTerms: row.payment_terms ?? 'Net 30',
     openOrders: Number(row.open_orders ?? 0),
     lifetimeValue: Number(row.lifetime_value ?? 0),
+    billingAddress: [row.billing_line1, row.billing_line2, row.billing_city, row.billing_state, row.billing_postal_code].filter(Boolean).join(', '),
   }
 }
 
@@ -49,6 +50,7 @@ export function mapProduct(row) {
     warehouse: row.warehouse_code ?? '—',
     isSerialized: Boolean(row.is_serialized),
     status,
+    taxRate: Number(row.tax_rate ?? 0),
   }
 }
 
@@ -91,20 +93,31 @@ export function mapInvoice(row) {
   if (!row) return null
   const totalAmount = Number(row.total_amount ?? 0)
   const amountPaid = Number(row.amount_paid ?? 0)
+  const balanceDue = totalAmount - amountPaid
+  let status = row.status
+  if (
+    balanceDue > 0 &&
+    ['sent', 'partial', 'overdue'].includes(status) &&
+    row.due_date
+  ) {
+    const dueDate = String(row.due_date).slice(0, 10)
+    const today = new Date().toISOString().slice(0, 10)
+    if (dueDate < today) status = 'overdue'
+  }
   return {
     id: row.id,
     invoiceNo: row.invoice_no,
     customerId: row.customer_id,
     customerName: row.customer_name ?? '',
     orderNo: row.order_no ?? undefined,
-    status: row.status,
+    status,
     invoiceDate: row.invoice_date,
     dueDate: row.due_date,
     subtotal: Number(row.subtotal ?? 0),
     taxAmount: Number(row.tax_amount ?? 0),
     totalAmount,
     amountPaid,
-    balanceDue: totalAmount - amountPaid,
+    balanceDue,
   }
 }
 

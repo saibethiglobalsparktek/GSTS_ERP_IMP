@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -21,6 +21,7 @@ export function Orders() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [notice, setNotice] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [modalError, setModalError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -31,19 +32,32 @@ export function Orders() {
     requestedDate: '',
   })
   const [orderLines, setOrderLines] = useState([{ productId: '', quantity: '1' }])
+  const [creatingOrder, setCreatingOrder] = useState(false)
+  const [updatingStatus, setUpdatingStatus] = useState(false)
 
   useEffect(() => {
     ;(async () => {
       try {
-        const [orderRows, customerRows, productRows, invoiceRows, warehouseRows] = await Promise.all([api.getOrders(), api.getCustomers(), api.getProducts(), api.getInvoices(), api.getWarehouses()])
+        const [orderRows, customerRows, productRows, invoiceRows, warehouseRows] = await Promise.all([
+          api.getOrders(),
+          api.getCustomers(),
+          api.getProducts(),
+          api.getInvoices(),
+          api.getWarehouses(),
+        ])
         setOrders(orderRows)
         setCustomers(customerRows)
-        setProducts(productRows.filter((product) => product.productType !== 'service'))
+        const stockProducts = productRows.filter((product) => product.productType !== 'service')
+        setProducts(stockProducts)
         setInvoicedOrderNos(invoiceRows.map((invoice) => invoice.orderNo).filter((orderNo): orderNo is string => Boolean(orderNo)))
         setWarehouses(warehouseRows)
         setSelectedId(orderRows[0]?.id ?? null)
-        const firstStockProduct = productRows.find((product) => product.productType !== 'service')?.id ?? ''
-        setForm((f) => ({ ...f, customerId: customerRows.find((customer) => customer.status === 'active')?.id ?? '', warehouse: warehouseRows[0]?.code ?? '' }))
+        const firstStockProduct = stockProducts[0]?.id ?? ''
+        setForm((f) => ({
+          ...f,
+          customerId: customerRows.find((customer) => customer.status === 'active')?.id ?? '',
+          warehouse: warehouseRows[0]?.code ?? '',
+        }))
         setOrderLines([{ productId: firstStockProduct, quantity: '1' }])
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load orders')
@@ -57,16 +71,22 @@ export function Orders() {
       setLinesLoading(false)
       return
     }
+    let cancelled = false
+    setLines([])
     setLinesLoading(true)
     ;(async () => {
       try {
-        setLines(await api.getOrderLines(selectedId))
+        const nextLines = await api.getOrderLines(selectedId)
+        if (!cancelled) setLines(nextLines)
       } catch {
-        setLines([])
+        if (!cancelled) setLines([])
       } finally {
-        setLinesLoading(false)
+        if (!cancelled) setLinesLoading(false)
       }
     })()
+    return () => {
+      cancelled = true
+    }
   }, [selectedId])
 
   const filtered = useMemo(() => {
@@ -81,14 +101,25 @@ export function Orders() {
     })
   }, [orders, query, status])
 
-  const selected = orders.find((o) => o.id === selectedId) ?? filtered[0]
+  useEffect(() => {
+    if (!filtered.length) {
+      setSelectedId(null)
+      return
+    }
+    if (!selectedId || !filtered.some((order) => order.id === selectedId)) {
+      setSelectedId(filtered[0].id)
+    }
+  }, [filtered, selectedId])
+
+  const selected = filtered.find((o) => o.id === selectedId) ?? null
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
-  const [creatingOrder, setCreatingOrder] = useState(false)
 
-  async function createOrder() {
+  async function createOrder(event: FormEvent) {
+    event.preventDefault()
     if (creatingOrder) return
     setCreatingOrder(true)
+    setModalError(null)
     try {
       const created = await api.createOrder({
         customerId: form.customerId,
@@ -99,42 +130,53 @@ export function Orders() {
       setOrders((prev) => [created, ...prev])
       setSelectedId(created.id)
       setOpen(false)
+      setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create order')
+      setModalError(err instanceof Error ? err.message : 'Failed to create order')
     } finally {
       setCreatingOrder(false)
     }
   }
 
   async function changeOrderStatus(action: 'confirm' | 'ship' | 'cancel') {
-    if (!selected) return
+    if (!selected || updatingStatus) return
     if (action === 'cancel' && !window.confirm(`Cancel order ${selected.orderNo}? Reserved stock will be released.`)) return
+    setUpdatingStatus(true)
     try {
       const updated = action === 'confirm'
         ? await api.confirmOrder(selected.id)
         : action === 'ship' ? await api.shipOrder(selected.id) : await api.cancelOrder(selected.id)
       setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
       setError(null)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update order') }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update order')
+    } finally {
+      setUpdatingStatus(false)
+    }
   }
 
   async function createInvoice() {
-    if (!selected) return
+    if (!selected || updatingStatus) return
+    setUpdatingStatus(true)
     try {
       const invoice = await api.invoiceOrder(selected.id)
       if (invoice.orderNo) setInvoicedOrderNos((numbers) => [...numbers, invoice.orderNo!])
       setNotice(`Invoice ${invoice.invoiceNo} created.`)
       setError(null)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create invoice') }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create invoice')
+    } finally {
+      setUpdatingStatus(false)
+    }
   }
 
   return (
     <div>
       <PageHeader
         title="Order management"
-        subtitle="Create customer orders and track fulfillment from confirmation to delivery."
+        subtitle="Sales orders persisted in MySQL."
         actions={canManageOrders ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setModalError(null); setOpen(true) }}>
             <Plus size={16} />
             New order
           </button>
@@ -180,6 +222,8 @@ export function Orders() {
                 <option value="picking">Picking</option>
                 <option value="shipped">Shipped</option>
                 <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="closed">Closed</option>
               </select>
             </label>
           </div>
@@ -195,7 +239,11 @@ export function Orders() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((o) => (
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="muted">{orders.length ? 'No orders match the current filters.' : 'No sales orders yet.'}</td>
+                  </tr>
+                ) : filtered.map((o) => (
                   <tr
                     key={o.id}
                     onClick={() => setSelectedId(o.id)}
@@ -222,10 +270,10 @@ export function Orders() {
           <div className="panel-header">
             <h2>{selected ? selected.orderNo : 'Order detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')} disabled={linesLoading || lines.length === 0}>Confirm and reserve</button> : null}
-            {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
-            {canManageOrders && selected && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
-            {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
+            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" disabled={updatingStatus} onClick={() => void changeOrderStatus('confirm')}>Confirm and reserve</button> : null}
+            {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" disabled={updatingStatus} onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
+            {canManageOrders && selected && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" disabled={updatingStatus} onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
+            {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" disabled={updatingStatus} onClick={() => void createInvoice()}>Create invoice</button> : null}
           </div>
           {selected ? (
             <div className="stack" style={{ padding: '1rem 1.05rem' }}>
@@ -264,22 +312,11 @@ export function Orders() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(lines.length
-                      ? lines
-                      : [
-                          {
-                            id: 'placeholder',
-                            orderId: selected.id,
-                            lineNo: 1,
-                            sku: '—',
-                            productName: 'No line items yet',
-                            quantity: selected.lineCount,
-                            qtyShipped: 0,
-                            unitPrice: selected.subtotal,
-                            lineTotal: selected.subtotal,
-                          },
-                        ]
-                    ).map((l) => (
+                    {linesLoading ? (
+                      <tr><td colSpan={6} className="muted">Loading line items…</td></tr>
+                    ) : lines.length === 0 ? (
+                      <tr><td colSpan={6} className="muted">No line items found for this order.</td></tr>
+                    ) : lines.map((l) => (
                       <tr key={l.id}>
                         <td>{l.lineNo}</td>
                         <td className="mono">{l.sku}</td>
@@ -292,7 +329,6 @@ export function Orders() {
                   </tbody>
                 </table>
               </div>
-              {selected.status === 'draft' && !linesLoading && lines.length === 0 && <p className="workflow-error">This draft has no order items, so it cannot be confirmed. Cancel this draft and create a new order with at least one product.</p>}
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span className="muted">Tax + shipping included</span>
                 <strong>{formatCurrencyPrecise(selected.totalAmount)}</strong>
@@ -307,22 +343,30 @@ export function Orders() {
       {canManageOrders && <Modal
         title="New sales order"
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!creatingOrder) setOpen(false) }}
+        closeDisabled={creatingOrder}
+        error={modalError}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
+            <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)} disabled={creatingOrder}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createOrder()} disabled={creatingOrder || !form.customerId || !form.warehouse || orderLines.some((line) => !line.productId || Number(line.quantity) <= 0)}>
+            <button
+              className="btn btn-primary"
+              type="submit"
+              form="new-sales-order"
+              disabled={creatingOrder || !form.customerId || !form.warehouse || orderLines.some((line) => !line.productId || Number(line.quantity) <= 0)}
+            >
               {creatingOrder ? 'Saving…' : 'Create draft'}
             </button>
           </>
         }
       >
-        <div className="form-grid">
+        <form id="new-sales-order" className="form-grid" onSubmit={(event) => void createOrder(event)}>
           <div className="form-row">
             <label>Customer</label>
             <select
+              required
               value={form.customerId}
               onChange={(e) => setForm({ ...form, customerId: e.target.value })}
             >
@@ -338,6 +382,7 @@ export function Orders() {
           <div className="form-row">
             <label>Warehouse</label>
             <select
+              required
               value={form.warehouse}
               onChange={(e) => setForm({ ...form, warehouse: e.target.value })}
             >
@@ -354,16 +399,16 @@ export function Orders() {
           </div>
           <div className="form-row" style={{ gridColumn: '1 / -1' }}>
             <label>Order lines</label>
-            {orderLines.map((line, index) => <div key={index} style={{ display: 'flex', gap: '.5rem', marginBottom: '.5rem' }}>
-              <select aria-label={`Product line ${index + 1}`} value={line.productId} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, productId: event.target.value } : row))}>
+            {orderLines.map((line, index) => <div className="order-line-row" key={index}>
+              <select required aria-label={`Product line ${index + 1}`} value={line.productId} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, productId: event.target.value } : row))}>
                 <option value="">Select product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
               </select>
-              <input aria-label={`Quantity line ${index + 1}`} type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row))} />
+              <input required aria-label={`Quantity line ${index + 1}`} type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row))} />
               {orderLines.length > 1 && <button className="btn btn-secondary" type="button" onClick={() => setOrderLines((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>}
             </div>)}
             <button className="btn btn-secondary" type="button" onClick={() => setOrderLines((rows) => [...rows, { productId: products[0]?.id ?? '', quantity: '1' }])}>Add line</button>
           </div>
-        </div>
+        </form>
       </Modal>}
     </div>
   )

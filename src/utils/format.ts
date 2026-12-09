@@ -13,24 +13,43 @@ export function formatCurrencyPrecise(value: number): string {
   }).format(value)
 }
 
+function parseDateOnly(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+  if (!match) return null
+  const [, year, month, day] = match
+  return new Date(Number(year), Number(month) - 1, Number(day))
+}
+
+function parseDateTime(value: string): Date {
+  const trimmed = value.trim()
+  const dateOnly = parseDateOnly(trimmed)
+  if (dateOnly) return dateOnly
+  const normalized = trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T')
+  return new Date(normalized)
+}
+
 export function formatDate(value: string): string {
   if (!value) return '—'
+  const raw = String(value).trim()
+  const date = parseDateOnly(raw.slice(0, 10)) ?? parseDateTime(raw)
+  if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-  }).format(new Date(value))
+  }).format(date)
 }
 
 export function formatDateTime(value: string): string {
   if (!value) return '—'
-  const normalized = value.includes('T') ? value : value.replace(' ', 'T')
+  const date = parseDateTime(String(value))
+  if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(normalized))
+  }).format(date)
 }
 
 function parseIndiaDateTime(value: string): Date {
@@ -64,6 +83,5 @@ export function indiaDateTimeInputValue(value: string): string {
 
 export function indiaInputToUtcDateTime(value: string): string | null {
   if (!value) return null
-  // India Standard Time is UTC+05:30 year-round.
   return new Date(`${value}:00+05:30`).toISOString().slice(0, 19).replace('T', ' ')
 }
