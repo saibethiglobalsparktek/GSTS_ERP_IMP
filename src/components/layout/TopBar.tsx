@@ -1,9 +1,10 @@
-import { Bell, Search, X } from 'lucide-react'
+import { Bell, LogOut, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthGate'
 import { canAccessRoute } from '../../auth/roles'
 import { api } from '../../api/client'
+import { Modal } from '../ui/Modal'
 
 const pageNames: Record<string, string> = {
   '/': 'Home dashboard', '/inventory': 'Inventory', '/purchasing': 'Purchasing',
@@ -25,6 +26,7 @@ export function TopBar() {
   const [searching, setSearching] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [signOutOpen, setSignOutOpen] = useState(false)
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const searchRef = useRef<HTMLDivElement>(null)
   const alertsRef = useRef<HTMLDivElement>(null)
@@ -117,8 +119,20 @@ export function TopBar() {
           {alertsOpen && <div className="alerts-popover"><div className="alerts-heading"><strong>Operational alerts</strong><span>{alertCount} open</span></div>{alerts.length ? alerts.map((item) => <button className="alert-item" key={item.label} type="button" onClick={() => { navigate(item.to); setAlertsOpen(false) }}><span className="alert-number">{item.count}</span><span><strong>{item.label}</strong><small>{item.detail}</small></span></button>) : <div className="search-empty">No open operational alerts.</div>}</div>}
         </div>
         <div className="user-context"><strong>{user.name}</strong><span>{user.role.replace('_', ' ')}</span></div>
-        <button className="avatar" title="Sign out" onClick={logout} aria-label="Sign out">{user.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</button>
+        <button className="avatar" type="button" title="Account options" onClick={() => setSignOutOpen(true)} aria-label={`Account options for ${user.name}`}>{user.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</button>
       </div>
+      <Modal
+        title="Sign out of GSTS Custom ERP?"
+        description="You will need to sign in again to access your workspace."
+        open={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        footer={<>
+          <button className="btn btn-secondary" type="button" onClick={() => setSignOutOpen(false)}>Stay signed in</button>
+          <button className="btn btn-primary" type="button" onClick={logout}><LogOut size={16} /> Sign out</button>
+        </>}
+      >
+        <p className="signout-confirm-copy">Signed in as <strong>{user.name}</strong> ({user.role.replace('_', ' ')}).</p>
+      </Modal>
     </header>
   )
 }

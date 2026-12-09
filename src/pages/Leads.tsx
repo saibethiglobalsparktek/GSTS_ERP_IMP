@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { ArrowRight, UsersRound } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { Modal } from '../components/ui/Modal'
@@ -80,6 +81,12 @@ export function Leads() {
 
   return <div>
     <PageHeader title="Lead management" subtitle="Capture prospects, track follow-ups, and assign sales ownership." actions={<button className="btn btn-primary" onClick={startCreate}>Add lead</button>} />
+    <section className="crm-pipeline-banner" aria-label="CRM lead pipeline">
+      <div className="crm-banner-intro"><span className="crm-banner-icon"><UsersRound size={18} /></span><span><strong>CRM · Customer relationships</strong><small>Move prospects forward with clear ownership and timely follow-ups.</small></span></div>
+      <div className="crm-pipeline" aria-label="Lead stages: New, Contacted, Qualified, Won or Lost">
+        <span>New</span><ArrowRight size={14} /><span>Contacted</span><ArrowRight size={14} /><span>Qualified</span><ArrowRight size={14} /><span className="crm-outcomes">Won / Lost</span>
+      </div>
+    </section>
     {error && <div className="workflow-error" role="alert">{error}</div>}
       <div className="stats-grid lead-stat-grid">
       <StatCard label="Total leads" value={leads.length} />

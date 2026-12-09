@@ -2,7 +2,7 @@ import type { ErpRole } from '../types'
 
 export const roleLabels: Record<ErpRole, string> = {
   admin: 'ERP Administrator',
-  sales: 'Order Management',
+  sales: 'Sales & Order Management',
   procurement: 'Procurement',
   inventory: 'Inventory Control',
   finance: 'Finance & Receivables',

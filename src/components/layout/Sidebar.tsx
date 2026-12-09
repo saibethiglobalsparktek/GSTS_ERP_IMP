@@ -40,14 +40,19 @@ const sections: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: 'Customer operations',
+    label: 'CRM',
     items: [
       { to: '/customers', label: 'Customers', icon: Users },
       { to: '/leads', label: 'Lead Management', icon: ContactRound },
+      { to: '/contracts', label: 'Service Contracts', icon: Handshake },
+    ],
+  },
+  {
+    label: 'Service operations',
+    items: [
       { to: '/field-services', label: 'Field Services', icon: Wrench },
       { to: '/service-requests', label: 'Service Requests', icon: PackageSearch },
       { to: '/assets', label: 'Assets / Installed Base', icon: HardDrive },
-      { to: '/contracts', label: 'Service Contracts', icon: Handshake },
     ],
   },
 ]
