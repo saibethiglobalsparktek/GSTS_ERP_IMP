@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatDate } from '../utils/format'
-import type { Asset, Customer } from '../types'
+import type { Asset, Customer, Product } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
 
@@ -15,14 +15,15 @@ export function Assets() {
   const canManage = user.role === 'admin' || user.role === 'field_tech'
   const [rows, setRows] = useState<Asset[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
+  const [products, setProducts] = useState<Product[]>([])
   const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState('all')
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({
     customerId: '',
+    productId: '',
     name: '',
-    productName: 'X200 PLC Controller',
     serialNumber: '',
     location: '',
   })
@@ -30,10 +31,20 @@ export function Assets() {
   useEffect(() => {
     ;(async () => {
       try {
-        const [assetRows, customerRows] = await Promise.all([api.getAssets(), api.getCustomers()])
+        const [assetRows, customerRows, productRows] = await Promise.all([
+          api.getAssets(),
+          api.getCustomers(),
+          api.getProducts(),
+        ])
+        const assetProducts = productRows.filter((product) => product.productType !== 'service')
         setRows(assetRows)
         setCustomers(customerRows)
-        setForm((f) => ({ ...f, customerId: customerRows[0]?.id ?? '' }))
+        setProducts(assetProducts)
+        setForm((f) => ({
+          ...f,
+          customerId: customerRows[0]?.id ?? '',
+          productId: assetProducts[0]?.id ?? '',
+        }))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load assets')
       }
@@ -56,7 +67,15 @@ export function Assets() {
 
   async function addAsset() {
     try {
-      const created = await api.createAsset(form)
+      const selectedProduct = products.find((product) => product.id === form.productId)
+      if (!selectedProduct || !form.customerId) {
+        setError('Customer and product are required')
+        return
+      }
+      const created = await api.createAsset({
+        ...form,
+        productName: selectedProduct.name,
+      })
       setRows((prev) => [created, ...prev])
       setOpen(false)
     } catch (err) {
@@ -159,7 +178,7 @@ export function Assets() {
             <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void addAsset()}>
+            <button className="btn btn-primary" type="button" disabled={!products.length} onClick={() => void addAsset()}>
               Save asset
             </button>
           </>
@@ -182,14 +201,17 @@ export function Assets() {
           <div className="form-row">
             <label>Product</label>
             <select
-              value={form.productName}
-              onChange={(e) => setForm({ ...form, productName: e.target.value })}
+              value={form.productId}
+              onChange={(e) => setForm({ ...form, productId: e.target.value })}
             >
-              <option>X200 PLC Controller</option>
-              <option>H500 Edge Gateway</option>
-              <option>P90 Pressure Transmitter</option>
-              <option>T40 Temperature Sensor</option>
+              <option value="" disabled>Select a product</option>
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.sku} — {product.name}
+                </option>
+              ))}
             </select>
+            {!products.length && <small className="muted">Create a product in Inventory before registering an asset.</small>}
           </div>
           <div className="form-row">
             <label>Asset name</label>

@@ -1378,6 +1378,17 @@ router.post(
   '/assets',
   asyncHandler(async (req, res) => {
     const body = req.body ?? {}
+    const productId = body.productId || null
+    let productName = body.productName || 'Equipment'
+    if (productId) {
+      const productRows = await query(
+        `SELECT id, name, product_type FROM products WHERE id = :productId AND org_id = :org LIMIT 1`,
+        { productId, org: ORG_ID },
+      )
+      if (!productRows[0]) return res.status(400).json({ error: 'Selected product was not found' })
+      if (productRows[0].product_type === 'service') return res.status(400).json({ error: 'A service cannot be registered as an installed asset' })
+      productName = productRows[0].name
+    }
     const id = uuid()
     const countRows = await query(`SELECT COUNT(*) AS c FROM assets WHERE org_id = :org`, {
       org: ORG_ID,
@@ -1387,17 +1398,18 @@ router.post(
 
     await query(
       `INSERT INTO assets
-       (id, org_id, asset_tag, serial_number, product_name, customer_id, name, status,
+       (id, org_id, asset_tag, serial_number, product_id, product_name, customer_id, name, status,
         install_date, warranty_end, location_name, health_status)
        VALUES
-       (:id, :org, :assetTag, :serialNumber, :productName, :customerId, :name, 'installed',
+       (:id, :org, :assetTag, :serialNumber, :productId, :productName, :customerId, :name, 'installed',
         :installDate, :warrantyEnd, :location, 'healthy')`,
       {
         id,
         org: ORG_ID,
         assetTag,
         serialNumber: body.serialNumber || `SN-${Date.now()}`,
-        productName: body.productName || 'Equipment',
+        productId,
+        productName,
         customerId: body.customerId,
         name: body.name || 'Installed asset',
         installDate: today,
