@@ -289,7 +289,6 @@ export function FieldServices() {
           </>
         }
       >
-        {error ? <div className="workflow-error" role="alert">{error}</div> : null}
         <div className="form-grid">
           <div className="form-row">
             <label>Service request</label>
