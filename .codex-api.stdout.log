@@ -13,7 +13,13 @@ Failed running 'src/index.js'. Waiting for file changes before restarting...
 Restarting 'src/index.js'
 Restarting 'src/index.js'
 Failed running 'src/index.js'. Waiting for file changes before restarting...
-API listening on http://127.0.0.1:4000
+Restarting 'src/index.js'
+Failed running 'src/index.js'. Waiting for file changes before restarting...
+:3306/custom_erp
+SPARKSUITE API listening on http://127.0.0.1:4000
+Restarting 'src/index.js'
+MySQL connected → root@192.168.1.138:3306/custom_erp
+SPARKSUITE API listening on http://127.0.0.1:4000
 Restarting 'src/index.js'
 MySQL connected → root@192.168.1.138:3306/custom_erp
 SPARKSUITE API listening on http://127.0.0.1:4000

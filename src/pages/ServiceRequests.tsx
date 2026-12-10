@@ -11,14 +11,6 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
 
-const nextRequestAction: Partial<Record<ServiceRequest['status'], { status: string; label: string }>> = {
-  open: { status: 'assigned', label: 'Assign to me' },
-  assigned: { status: 'in_progress', label: 'Start work' },
-  in_progress: { status: 'resolved', label: 'Resolve request' },
-  on_hold: { status: 'in_progress', label: 'Resume work' },
-  resolved: { status: 'closed', label: 'Close request' },
-}
-
 export function ServiceRequests() {
   const { user } = useAuth()
   const canManage = user.role === 'admin' || user.role === 'field_tech'
