@@ -20,7 +20,7 @@ app.use(cors({ origin: (origin, callback) => {
 app.use(express.json())
 
 app.get('/', (_req, res) => {
-  res.json({ name: 'ForgeERP API', database: 'mysql' })
+  res.json({ name: 'SPARKSUITE API', database: 'mysql' })
 })
 
 app.use('/api', router)
@@ -48,7 +48,7 @@ async function start() {
   }
 
   app.listen(port, '127.0.0.1', () => {
-    console.log(`ForgeERP API listening on http://127.0.0.1:${port}`)
+    console.log(`SPARKSUITE API listening on http://127.0.0.1:${port}`)
   })
 }
 

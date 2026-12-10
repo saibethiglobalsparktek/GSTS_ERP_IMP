@@ -1,6 +1,6 @@
-# FORGE Custom ERP
+# SPARKSUITE
 
-FORGE Custom ERP is a React and Express ERP prototype backed by MySQL. It includes inventory, purchasing, order fulfillment, invoicing, CRM, field service, assets, and service contracts.
+SPARKSUITE is a React and Express ERP application backed by MySQL. It includes inventory, purchasing, order fulfillment, invoicing, CRM, field service, assets, and service contracts.
 
 For a full plain-English guide to modules, workflows, architecture, and the database ER diagram, see the [`docs/`](./docs/README.md) folder.
 

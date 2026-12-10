@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CreditCard, FileText, Plus, Search } from 'lucide-react'
+import { ArrowRight, AlertTriangle, CircleX, CreditCard, FileText, PackageOpen, Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
@@ -21,6 +21,7 @@ export function Inventory() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [warehouseFilter, setWarehouseFilter] = useState('all')
   const [open, setOpen] = useState(false)
   const [adjustmentOpen, setAdjustmentOpen] = useState(false)
   const [adjustment, setAdjustment] = useState({ productId: '', direction: 'increase', quantity: '1', reason: '' })
@@ -62,11 +63,26 @@ export function Inventory() {
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
       const matchesStatus = statusFilter === 'all' || p.status === statusFilter
-      return matchesQuery && matchesStatus
+      const matchesWarehouse = warehouseFilter === 'all' || p.warehouse === warehouseFilter
+      return matchesQuery && matchesStatus && matchesWarehouse
     })
-  }, [items, query, statusFilter])
+  }, [items, query, statusFilter, warehouseFilter])
 
-  const lowCount = items.filter((p) => p.status !== 'in_stock' && p.productType === 'stock').length
+  const stockItems = items.filter((p) => p.productType === 'stock')
+  const lowCount = stockItems.filter((p) => p.status !== 'in_stock').length
+  const lowStockCount = stockItems.filter((p) => p.status === 'low_stock').length
+  const outOfStockCount = stockItems.filter((p) => p.status === 'out_of_stock').length
+  const inStockCount = stockItems.length - lowCount
+  const availableUnits = stockItems.reduce((sum, p) => sum + p.qtyAvailable, 0)
+  const stockHealthPercent = (count: number) => stockItems.length ? `${(count / stockItems.length) * 100}%` : '0%'
+  const categorySummary = Array.from(new Set(items.map((item) => item.category))).map((category) => ({
+    category,
+    count: items.filter((item) => item.category === category).length,
+  })).sort((a, b) => b.count - a.count).slice(0, 5)
+  const warehouseSummary = warehouses.map((warehouse) => {
+    const products = stockItems.filter((item) => item.warehouse === warehouse.code)
+    return { ...warehouse, skuCount: products.length, available: products.reduce((sum, item) => sum + item.qtyAvailable, 0), attention: products.filter((item) => item.status !== 'in_stock').length }
+  })
   const value = items.reduce((sum, p) => sum + p.unitCost * p.qtyOnHand, 0)
 
   async function addProduct() {
@@ -120,42 +136,66 @@ export function Inventory() {
         <StatCard label="Warehouses" value={warehouses.length} />
       </div>
 
+      <section className="inventory-insights" aria-label="Inventory stock health">
+        <button className={`inventory-insight inventory-insight-all${statusFilter === 'all' ? ' active' : ''}`} type="button" onClick={() => setStatusFilter('all')} aria-pressed={statusFilter === 'all'}>
+          <span className="inventory-insight-icon"><PackageOpen size={19} /></span>
+          <span className="inventory-insight-copy"><small>STOCK OVERVIEW</small><strong>All products</strong><span>Browse the complete catalog</span></span>
+          <span className="inventory-insight-value">{items.length}<ArrowRight size={16} /></span>
+        </button>
+        <button className={`inventory-insight inventory-insight-low${statusFilter === 'low_stock' ? ' active' : ''}`} type="button" onClick={() => setStatusFilter('low_stock')} aria-pressed={statusFilter === 'low_stock'}>
+          <span className="inventory-insight-icon"><AlertTriangle size={19} /></span>
+          <span className="inventory-insight-copy"><small>REPLENISHMENT</small><strong>Low stock</strong><span>Items at or below reorder level</span></span>
+          <span className="inventory-insight-value">{lowStockCount}<ArrowRight size={16} /></span>
+        </button>
+        <button className={`inventory-insight inventory-insight-out${statusFilter === 'out_of_stock' ? ' active' : ''}`} type="button" onClick={() => setStatusFilter('out_of_stock')} aria-pressed={statusFilter === 'out_of_stock'}>
+          <span className="inventory-insight-icon"><CircleX size={19} /></span>
+          <span className="inventory-insight-copy"><small>STOCK ALERT</small><strong>Out of stock</strong><span>Review items with no available stock</span></span>
+          <span className="inventory-insight-value">{outOfStockCount}<ArrowRight size={16} /></span>
+        </button>
+      </section>
+
+      <section className="inventory-overview" aria-label="Inventory overview">
+        <div className="inventory-health-panel">
+          <div className="inventory-overview-title"><div><span className="inventory-section-kicker">STOCK POSITION</span><h2>Inventory health</h2></div><span className="inventory-unit-total">{availableUnits.toLocaleString()} <small>available units</small></span></div>
+          <div className="inventory-health-bar" aria-label={`${inStockCount} in stock, ${lowStockCount} low stock, ${outOfStockCount} out of stock`}>
+            <span className="health-in-stock" style={{ width: stockHealthPercent(inStockCount) }} />
+            <span className="health-low-stock" style={{ width: stockHealthPercent(lowStockCount) }} />
+            <span className="health-out-stock" style={{ width: stockHealthPercent(outOfStockCount) }} />
+          </div>
+          <div className="inventory-health-legend">
+            <span><i className="legend-in-stock" /> In stock <strong>{inStockCount}</strong></span>
+            <span><i className="legend-low-stock" /> Low stock <strong>{lowStockCount}</strong></span>
+            <span><i className="legend-out-stock" /> Out of stock <strong>{outOfStockCount}</strong></span>
+          </div>
+          <div className="inventory-category-list"><div className="inventory-subheading">Top product categories</div>
+            {categorySummary.length ? categorySummary.map(({ category, count }) => <button type="button" key={category} onClick={() => { setQuery(category); setWarehouseFilter('all'); setStatusFilter('all') }}><span>{category}</span><span className="category-meter"><i style={{ width: `${(count / Math.max(...categorySummary.map((row) => row.count))) * 100}%` }} /></span><strong>{count}</strong></button>) : <p className="muted">Categories will appear when products are added.</p>}
+          </div>
+        </div>
+        <div className="inventory-warehouse-panel">
+          <div className="inventory-overview-title"><div><span className="inventory-section-kicker">STORAGE LOCATIONS</span><h2>Warehouse balances</h2></div><span className="inventory-warehouse-total">{warehouses.length} <small>locations</small></span></div>
+          <div className="inventory-warehouse-list">
+            {warehouseSummary.length ? warehouseSummary.map((warehouse) => <button type="button" key={warehouse.code} className={warehouseFilter === warehouse.code ? 'active' : ''} onClick={() => { setWarehouseFilter(warehouseFilter === warehouse.code ? 'all' : warehouse.code); setQuery('') }}><span className="warehouse-symbol"><PackageOpen size={17} /></span><span className="warehouse-name"><strong>{warehouse.name}</strong><small>{warehouse.code} · {warehouse.skuCount} SKUs</small></span><span className="warehouse-units"><strong>{warehouse.available.toLocaleString()}</strong><small>available</small></span></button>) : <p className="muted">No warehouses configured yet.</p>}
+          </div>
+        </div>
+      </section>
+
       <section className="panel" style={{ marginBottom: '1rem' }}>
-        <div className="panel-header">
-          <div>
-            <h2>Invoice & payment workspace</h2>
-            <span className="muted">Move inventory products and services through billing, collection, and reconciliation.</span>
+        <div className="inventory-billing-banner">
+          <div className="inventory-billing-heading">
+            <span className="inventory-billing-kicker">ACCOUNTS RECEIVABLE</span>
+            <h2>Invoice & payments</h2>
+            <p>Bill shipped orders and track customer balances from one workspace.</p>
           </div>
-          {canManageBilling ? (
-            <button className="btn btn-primary" type="button" onClick={() => navigate('/invoices')}>
-              Open invoice management <ArrowRight size={16} />
-            </button>
-          ) : null}
+          {canManageBilling ? <button className="btn btn-primary" type="button" onClick={() => navigate('/invoices')}>Open billing <ArrowRight size={16} /></button> : <span className="inventory-billing-access">Finance access required</span>}
         </div>
-        <div className="form-grid" style={{ padding: '1rem 1.05rem' }}>
-          <div className="panel" style={{ margin: 0, background: 'var(--surface-muted)' }}>
-            <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
-              <FileText size={20} />
-              <div>
-                <strong>Invoice creation & management</strong>
-                <p className="muted" style={{ margin: '0.35rem 0 0' }}>Select a customer, bill products or services, set dates, review totals and tax, then issue or edit drafts.</p>
-              </div>
-            </div>
-          </div>
-          <div className="panel" style={{ margin: 0, background: 'var(--surface-muted)' }}>
-            <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
-              <CreditCard size={20} />
-              <div>
-                <strong>Payment management & tracking</strong>
-                <p className="muted" style={{ margin: '0.35rem 0 0' }}>Record full or partial payments, payment date and method, and monitor paid, unpaid, and outstanding balances.</p>
-              </div>
-            </div>
-          </div>
+        <div className="inventory-billing-features">
+          <div><span className="inventory-billing-icon"><FileText size={18} /></span><span><strong>Create invoices</strong><small>Bill products and services to customers.</small></span></div>
+          <div><span className="inventory-billing-icon"><CreditCard size={18} /></span><span><strong>Track payments</strong><small>Record payments and review open balances.</small></span></div>
         </div>
-        {!canManageBilling ? <small className="muted" style={{ display: 'block', padding: '0 1.05rem 1rem' }}>Finance access is required to create invoices or record customer payments.</small> : null}
       </section>
 
       <section className="panel">
+        <div className="inventory-catalog-heading"><div><h2>Product catalog</h2><span className="muted">Showing {filtered.length} of {items.length} products{warehouseFilter !== 'all' ? ` · ${warehouseFilter}` : ''}</span></div>{(statusFilter !== 'all' || warehouseFilter !== 'all' || query) && <button className="btn btn-secondary" type="button" onClick={() => { setStatusFilter('all'); setWarehouseFilter('all'); setQuery('') }}>Clear filters</button>}</div>
         <div className="toolbar">
           <label className="field">
             <Search size={15} />
@@ -173,6 +213,7 @@ export function Inventory() {
               <option value="out_of_stock">Out of stock</option>
             </select>
           </label>
+          <label className="field"><select aria-label="Filter by warehouse" value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)}><option value="all">All warehouses</option>{warehouses.map((warehouse) => <option key={warehouse.code} value={warehouse.code}>{warehouse.name}</option>)}</select></label>
         </div>
         <div className="table-wrap">
           <table className="data">
@@ -209,6 +250,7 @@ export function Inventory() {
                   </td>
                 </tr>
               ))}
+              {!filtered.length && <tr><td className="empty" colSpan={11}>{items.length ? 'No products match your search and stock filter.' : 'No products are available yet.'}</td></tr>}
             </tbody>
           </table>
         </div>

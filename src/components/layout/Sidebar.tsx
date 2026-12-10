@@ -67,10 +67,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">F</div>
+        <div className="brand-mark">S</div>
         <div className="brand-text">
-          <strong>FORGE</strong>
-          <span>Custom ERP</span>
+          <strong>SPARKSUITE</strong>
+          <span>ERP</span>
         </div>
       </div>
 
@@ -104,7 +104,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>}
 
       <div className="sidebar-footer">
-        <strong>FORGE Custom ERP</strong>
+        <strong>SPARKSUITE</strong>
         <span className="sidebar-role">{roleLabels[user.role]}</span>
       </div>
     </aside>

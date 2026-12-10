@@ -11,9 +11,10 @@ interface SelectMenuProps {
   label: string
   compact?: boolean
   wide?: boolean
+  menuWidth?: number
 }
 
-export function SelectMenu({ value, options, onChange, label, compact = false, wide = false }: SelectMenuProps) {
+export function SelectMenu({ value, options, onChange, label, compact = false, wide = false, menuWidth }: SelectMenuProps) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(Math.max(0, options.findIndex((option) => option.value === value)))
   const [position, setPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 240 })
@@ -30,7 +31,7 @@ export function SelectMenu({ value, options, onChange, label, compact = false, w
     const spaceAbove = rect.top - 12
     const openAbove = spaceBelow < Math.min(240, options.length * 40) && spaceAbove > spaceBelow
     const maxHeight = Math.max(100, Math.min(240, openAbove ? spaceAbove : spaceBelow))
-    const width = Math.min(window.innerWidth - 16, Math.max(rect.width, wide ? 190 : 0))
+    const width = Math.min(window.innerWidth - 16, Math.max(rect.width, menuWidth ?? (wide ? 190 : 0)))
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
     setPosition({ left, top: openAbove ? rect.top - maxHeight - 6 : rect.bottom + 6, width, maxHeight })
     setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)))
@@ -50,7 +51,7 @@ export function SelectMenu({ value, options, onChange, label, compact = false, w
       const spaceAbove = rect.top - 12
       const openAbove = spaceBelow < Math.min(240, options.length * 40) && spaceAbove > spaceBelow
       const maxHeight = Math.max(100, Math.min(240, openAbove ? spaceAbove : spaceBelow))
-      const width = Math.min(window.innerWidth - 16, Math.max(rect.width, wide ? 190 : 0))
+      const width = Math.min(window.innerWidth - 16, Math.max(rect.width, menuWidth ?? (wide ? 190 : 0)))
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
       setPosition({ left, top: openAbove ? rect.top - maxHeight - 6 : rect.bottom + 6, width, maxHeight })
     }
@@ -62,7 +63,7 @@ export function SelectMenu({ value, options, onChange, label, compact = false, w
       window.removeEventListener('resize', reposition)
       window.removeEventListener('scroll', reposition, true)
     }
-  }, [open, options.length, wide])
+  }, [open, options.length, wide, menuWidth])
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

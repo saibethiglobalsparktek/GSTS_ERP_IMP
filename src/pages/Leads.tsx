@@ -10,6 +10,7 @@ import { formatIndiaDateTime, indiaDateTimeInputValue, indiaInputToUtcDateTime, 
 
 const emptyForm = { name: '', company: '', email: '', phone: '', source: '', followUpAt: '' }
 const statuses: Lead['status'][] = ['new', 'contacted', 'qualified', 'unqualified', 'won', 'lost']
+const leadSources = ['Website inquiry', 'Partner referral', 'Industry event', 'LinkedIn', 'Inbound call']
 
 export function Leads() {
   const [leads, setLeads] = useState<Lead[]>([])
@@ -79,6 +80,7 @@ export function Leads() {
     catch (e) { setError(e instanceof Error ? e.message : 'Could not delete lead') }
   }
 
+
   return <div>
     <PageHeader title="Lead management" subtitle="Capture prospects, track follow-ups, and assign sales ownership." actions={<button className="btn btn-primary" onClick={startCreate}>Add lead</button>} />
     <section className="crm-pipeline-banner" aria-label="CRM lead pipeline">
@@ -99,14 +101,14 @@ export function Leads() {
         <div className="toolbar lead-toolbar">
           <input aria-label="Search leads" placeholder="Search leads" value={search} onChange={(e) => setSearch(e.target.value)} />
           <SelectMenu label="Filter by status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, ...statuses.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))]} />
-          <SelectMenu label="Filter by owner" value={ownerFilter} onChange={setOwnerFilter} options={[{ value: 'all', label: 'All owners' }, { value: 'unassigned', label: 'Unassigned' }, ...executives.map((u) => ({ value: u.id, label: u.name }))]} />
+          <SelectMenu label="Filter by owner" value={ownerFilter} onChange={setOwnerFilter} menuWidth={240} options={[{ value: 'all', label: 'All owners' }, { value: 'unassigned', label: 'Unassigned' }, ...executives.map((u) => ({ value: u.id, label: u.name }))]} />
         </div>
         <div className="table-wrap"><table className="data"><thead><tr><th>Lead</th><th>Status</th><th>Follow-up</th><th>Sales executive</th></tr></thead><tbody>
           {filtered.map((lead) => <tr key={lead.id} onClick={() => setSelected(lead)} style={{ cursor: 'pointer', background: selected?.id === lead.id ? 'rgba(216,239,233,0.45)' : undefined }}>
             <td><strong>{lead.name}</strong><div className="muted">{lead.leadNo}{lead.company ? ` · ${lead.company}` : ''}</div></td>
             <td><SelectMenu compact wide label={`Status for ${lead.name}`} value={lead.status} onChange={(value) => void updateStatus(lead.id, value as Lead['status'])} options={statuses.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))} /></td>
             <td>{lead.followUpAt ? formatIndiaDateTime(lead.followUpAt) : '—'}</td>
-            <td><SelectMenu compact label={`Assign ${lead.name}`} value={lead.assignedTo || ''} onChange={(value) => void assign(lead.id, value)} options={[{ value: '', label: 'Unassigned' }, ...executives.map((u) => ({ value: u.id, label: u.name }))]} /></td>
+            <td><SelectMenu compact label={`Assign ${lead.name}`} value={lead.assignedTo || ''} onChange={(value) => void assign(lead.id, value)} menuWidth={240} options={[{ value: '', label: 'Unassigned' }, ...executives.map((u) => ({ value: u.id, label: u.name }))]} /></td>
           </tr>)}
           {!filtered.length && <tr><td colSpan={4} className="empty">{loading ? 'Loading leads…' : leads.length ? 'No leads match these filters.' : 'No leads yet. Add your first lead to start the CRM pipeline.'}</td></tr>}
         </tbody></table></div>
@@ -125,7 +127,7 @@ export function Leads() {
         <label className="form-row"><span>Company</span><input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></label>
         <label className="form-row"><span>Email</span><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
         <label className="form-row"><span>Phone</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-        <label className="form-row"><span>Source</span><input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></label>
+        <label className="form-row"><span>Lead source</span><input list="lead-source-options" placeholder="Choose or enter a source" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /><datalist id="lead-source-options">{leadSources.map((source) => <option key={source} value={source} />)}</datalist></label>
         <label className="form-row"><span>Follow-up</span><input type="datetime-local" value={form.followUpAt} onChange={(e) => setForm({ ...form, followUpAt: e.target.value })} /></label>
         {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
         <div className="modal-actions"><button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save lead'}</button></div>
