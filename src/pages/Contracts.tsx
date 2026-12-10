@@ -9,14 +9,15 @@ import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, ServiceContract } from '../types'
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Contracts() {
   const { user } = useAuth()
   const canManage = user.role === 'admin' || user.role === 'field_tech'
   const [rows, setRows] = useState<ServiceContract[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState('')
+  const setError = useToastMessage('error')
+  const setNotice = useToastMessage('success')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [busyAction, setBusyAction] = useState<{ id: string; action: 'activate' | 'cancel' } | null>(null)
@@ -148,9 +149,6 @@ export function Contracts() {
         </div>
       </section>
 
-      {error && !open ? <div className="workflow-error" role="alert">{error}</div> : null}
-      {notice ? <div className="workflow-notice" role="status">{notice}</div> : null}
-
       <div className="stats-grid">
         <StatCard label="Contracts" value={rows.length} />
         <StatCard label="Active" value={rows.filter((c) => c.status === 'active').length} />
@@ -257,7 +255,6 @@ export function Contracts() {
           </>
         }
       >
-        {error && open ? <div className="workflow-error" role="alert">{error}</div> : null}
         <div className="form-grid">
           <div className="form-row">
             <label htmlFor="contract-customer">Customer</label>

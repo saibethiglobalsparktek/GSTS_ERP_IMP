@@ -4,11 +4,12 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Modal } from '../components/ui/Modal'
 import type { ErpUser } from '../types'
 import { roleLabels } from '../auth/roles'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Users() {
   const [users, setUsers] = useState<ErpUser[]>([])
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState('')
+  const setError = useToastMessage('error')
   const [form, setForm] = useState({ name: '', email: '', role: 'sales', password: '' })
   async function load() {
     try { setUsers(await api.getUsers()) }
@@ -24,7 +25,6 @@ export function Users() {
   }
   return <div>
     <PageHeader title="Users & access" subtitle="Manage organization accounts and role-based permissions" actions={<button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>Add user</button>} />
-    {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
     <section className="panel"><div className="table-wrap"><table className="data">
       <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
       <tbody>{users.map((user) => <tr key={user.id}><td>{user.name}</td><td>{user.email}</td><td>{roleLabels[user.role]}</td><td>{user.isActive ? 'Active' : 'Inactive'}</td></tr>)}</tbody>

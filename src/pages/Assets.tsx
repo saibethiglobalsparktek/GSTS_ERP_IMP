@@ -8,13 +8,14 @@ import { api } from '../api/client'
 import { formatDate } from '../utils/format'
 import type { Asset, Customer } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Assets() {
   const { user } = useAuth()
   const canManage = user.role === 'admin' || user.role === 'field_tech'
   const [rows, setRows] = useState<Asset[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState('all')
   const [open, setOpen] = useState(false)
@@ -75,8 +76,6 @@ export function Assets() {
           </button>
         : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Installed assets" value={rows.length} />

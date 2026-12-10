@@ -9,6 +9,15 @@ import { formatDateTime } from '../utils/format'
 import type { Asset, Customer, ServiceRequest } from '../types'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
+
+const nextRequestAction: Partial<Record<ServiceRequest['status'], { status: string; label: string }>> = {
+  open: { status: 'assigned', label: 'Assign to me' },
+  assigned: { status: 'in_progress', label: 'Start work' },
+  in_progress: { status: 'resolved', label: 'Resolve request' },
+  on_hold: { status: 'in_progress', label: 'Resume work' },
+  resolved: { status: 'closed', label: 'Close request' },
+}
 
 export function ServiceRequests() {
   const { user } = useAuth()
@@ -17,7 +26,7 @@ export function ServiceRequests() {
   const [rows, setRows] = useState<ServiceRequest[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [assets, setAssets] = useState<Asset[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -88,8 +97,6 @@ export function ServiceRequests() {
           </button>
         ) : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Requests" value={rows.length} />

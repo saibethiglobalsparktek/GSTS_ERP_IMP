@@ -11,6 +11,7 @@ import type { LeadDashboard } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { formatIndiaDateTime } from '../utils/format'
 import { canAccessRoute } from '../auth/roles'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 const emptyStats: DashboardStats = {
   openOrders: 0,
@@ -38,7 +39,7 @@ export function Dashboard() {
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [products, setProducts] = useState<Product[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
 
   useEffect(() => {
     let cancelled = false
@@ -96,12 +97,6 @@ export function Dashboard() {
         title="Operations dashboard"
         subtitle="A live view of inventory, orders, billing, and service operations."
       />
-
-      {error ? (
-        <div className="panel" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
-          Dashboard information is temporarily unavailable. Refresh the page or contact your administrator if the issue continues.
-        </div>
-      ) : null}
 
       {overviewStats.length > 0 && <div className={`stats-grid dashboard-role-stats dashboard-stat-count-${overviewStats.length}`}>
         {overviewStats.map((stat) => <StatCard key={stat.label} label={stat.label} value={stat.value} meta={stat.meta} />)}

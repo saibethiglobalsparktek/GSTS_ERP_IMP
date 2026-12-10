@@ -381,9 +381,16 @@ router.post(
     const body = req.body ?? {}
     const id = uuid()
     const qty = Number(body.qtyOnHand || 0)
-    if (!body.sku || !body.name) return res.status(400).json({ error: 'SKU and name are required' })
+    const sku = String(body.sku || '').trim()
+    const name = String(body.name || '').trim()
+    if (!sku || !name) return res.status(400).json({ error: 'SKU and name are required' })
     if (!Number.isFinite(qty) || qty < 0) return res.status(400).json({ error: 'Initial quantity cannot be negative' })
     const warehouseCode = body.warehouse || 'WH-WEST'
+    const existing = await query(
+      'SELECT id FROM products WHERE org_id = :org AND sku = :sku LIMIT 1',
+      { org: ORG_ID, sku },
+    )
+    if (existing.length) return res.status(409).json({ error: `SKU ${sku} already exists. Choose a different SKU.` })
     await inTransaction(async (connection) => {
       await connection.execute(
         `INSERT INTO products
@@ -393,7 +400,7 @@ router.post(
          (:id, :org, :sku, :name, :category, 'stock', 'EA', :unitCost, :listPrice,
           :reorderPoint, :qtyOnHand, 0, :warehouse, 0)`,
         {
-          id, org: ORG_ID, sku: body.sku.trim(), name: body.name.trim(),
+          id, org: ORG_ID, sku, name,
           category: body.category || 'Controllers', unitCost: Number(body.unitCost || 0),
           listPrice: Number(body.listPrice || 0), reorderPoint: Number(body.reorderPoint || 0),
           qtyOnHand: qty, warehouse: warehouseCode,

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Boxes, Clock3, ShieldCheck, Sparkles } from 'lucide-react'
 import { api, AUTH_TOKEN_KEY, type AuthUser } from '../api/client'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 interface AuthContextValue {
   user: AuthUser
@@ -19,7 +20,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [needsSetup, setNeedsSetup] = useState(false)
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const setError = useToastMessage('error')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -95,7 +96,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {!needsSetup && <label className="form-row"><span>Work email</span><input type="email" autoComplete="username" placeholder="name@company.com" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
           <label className="form-row"><span>{needsSetup ? 'Administrator password' : 'Password'}</span><input type="password" autoComplete={needsSetup ? 'new-password' : 'current-password'} minLength={12} placeholder={needsSetup ? 'At least 12 characters' : 'Enter your password'} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
           {needsSetup && <label className="form-row"><span>Confirm password</span><input type="password" autoComplete="new-password" minLength={12} placeholder="Enter the password again" required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>}
-          {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="btn btn-primary auth-submit" type="submit" disabled={busy}><span>{busy ? 'Please wait...' : needsSetup ? 'Create administrator account' : 'Sign in securely'}</span><ArrowRight aria-hidden="true" /></button>
           <div className="auth-secure"><ShieldCheck aria-hidden="true" /> Secure, organization-managed access</div>
           <small className="auth-help">{needsSetup ? 'Use at least 12 characters and store your password safely.' : 'Need access? Contact your organization administrator.'}</small>

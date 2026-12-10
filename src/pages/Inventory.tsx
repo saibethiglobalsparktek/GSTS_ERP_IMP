@@ -10,6 +10,7 @@ import { formatIndiaDateTime } from '../utils/format'
 import { formatCurrencyPrecise } from '../utils/format'
 import type { InventoryTransaction, Product, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Inventory() {
   const { user } = useAuth()
@@ -19,12 +20,14 @@ export function Inventory() {
   const [items, setItems] = useState<Product[]>([])
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [warehouseFilter, setWarehouseFilter] = useState('all')
   const [open, setOpen] = useState(false)
+  const setAlertMessage = useToastMessage('error')
   const [adjustmentOpen, setAdjustmentOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [adjustment, setAdjustment] = useState({ productId: '', direction: 'increase', quantity: '1', reason: '' })
   const [form, setForm] = useState({
     sku: '',
@@ -87,10 +90,22 @@ export function Inventory() {
   const value = items.reduce((sum, p) => sum + p.unitCost * p.qtyOnHand, 0)
 
   async function addProduct() {
+    const sku = form.sku.trim()
+    const name = form.name.trim()
+    if (!sku || !name) {
+      setAlertMessage('SKU and name are required')
+      return
+    }
+    if (items.some((item) => item.sku.trim().toLowerCase() === sku.toLowerCase())) {
+      setAlertMessage(`SKU ${sku} already exists. Choose a different SKU.`)
+      return
+    }
+    if (saving) return
+    setSaving(true)
     try {
       const created = await api.createProduct({
-        sku: form.sku,
-        name: form.name,
+        sku,
+        name,
         category: form.category,
         listPrice: Number(form.listPrice || 0),
         unitCost: Number(form.unitCost || 0),
@@ -101,7 +116,9 @@ export function Inventory() {
       setItems((prev) => [created, ...prev])
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create product')
+      setAlertMessage(err instanceof Error ? err.message : 'Failed to create product')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -127,8 +144,6 @@ export function Inventory() {
           </>
         : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="SKUs" value={items.length} />
@@ -273,8 +288,8 @@ export function Inventory() {
             <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void addProduct()}>
-              Save product
+            <button className="btn btn-primary" type="button" disabled={saving} onClick={() => void addProduct()}>
+              {saving ? 'Saving…' : 'Save product'}
             </button>
           </>
         }
