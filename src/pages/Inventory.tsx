@@ -5,6 +5,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
+import { SelectMenu } from '../components/ui/SelectMenu'
 import { api } from '../api/client'
 import { formatIndiaDateTime } from '../utils/format'
 import { formatCurrencyPrecise } from '../utils/format'
@@ -221,15 +222,16 @@ export function Inventory() {
               placeholder="Search SKU or name"
             />
           </label>
-          <label className="field">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="all">All statuses</option>
-              <option value="in_stock">In stock</option>
-              <option value="low_stock">Low stock</option>
-              <option value="out_of_stock">Out of stock</option>
-            </select>
-          </label>
-          <label className="field"><select aria-label="Filter by warehouse" value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)}><option value="all">All warehouses</option>{warehouses.map((warehouse) => <option key={warehouse.code} value={warehouse.code}>{warehouse.name}</option>)}</select></label>
+          <div className="field inventory-select-field"><SelectMenu label="Filter by stock status" value={statusFilter} onChange={setStatusFilter} options={[
+            { value: 'all', label: 'All statuses' },
+            { value: 'in_stock', label: 'In stock' },
+            { value: 'low_stock', label: 'Low stock' },
+            { value: 'out_of_stock', label: 'Out of stock' },
+          ]} /></div>
+          <div className="field inventory-select-field"><SelectMenu label="Filter by warehouse" value={warehouseFilter} onChange={setWarehouseFilter} options={[
+            { value: 'all', label: 'All warehouses' },
+            ...warehouses.map((warehouse) => ({ value: warehouse.code, label: warehouse.name })),
+          ]} /></div>
         </div>
         <div className="table-wrap">
           <table className="data">
@@ -305,24 +307,16 @@ export function Inventory() {
           </div>
           <div className="form-row">
             <label>Category</label>
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            >
-              <option>Controllers</option>
-              <option>Sensors</option>
-              <option>Spare Parts</option>
-              <option>Services</option>
-            </select>
+            <div className="inventory-select-wrap"><SelectMenu label="Product category" value={form.category} onChange={(category) => setForm({ ...form, category })} options={[
+              { value: 'Controllers', label: 'Controllers' },
+              { value: 'Sensors', label: 'Sensors' },
+              { value: 'Spare Parts', label: 'Spare Parts' },
+              { value: 'Services', label: 'Services' },
+            ]} /></div>
           </div>
           <div className="form-row">
             <label>Warehouse</label>
-            <select
-              value={form.warehouse}
-              onChange={(e) => setForm({ ...form, warehouse: e.target.value })}
-            >
-              {warehouses.map((warehouse) => <option key={warehouse.code} value={warehouse.code}>{warehouse.code} — {warehouse.name}</option>)}
-            </select>
+            <div className="inventory-select-wrap"><SelectMenu label="Product warehouse" value={form.warehouse} onChange={(warehouse) => setForm({ ...form, warehouse })} options={warehouses.map((warehouse) => ({ value: warehouse.code, label: `${warehouse.code} — ${warehouse.name}` }))} /></div>
           </div>
           <div className="form-row">
             <label>Unit cost</label>
@@ -363,8 +357,8 @@ export function Inventory() {
         <button className="btn btn-primary" type="button" onClick={() => void adjustStock()}>Post adjustment</button>
       </>}>
         <div className="form-grid">
-          <div className="form-row"><label>Product</label><select value={adjustment.productId} onChange={(event) => setAdjustment({ ...adjustment, productId: event.target.value })}>{items.filter((item) => item.productType !== 'service').map((item) => <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>)}</select></div>
-          <div className="form-row"><label>Movement</label><select value={adjustment.direction} onChange={(event) => setAdjustment({ ...adjustment, direction: event.target.value })}><option value="increase">Increase</option><option value="decrease">Decrease</option></select></div>
+          <div className="form-row"><label>Product</label><div className="inventory-select-wrap"><SelectMenu label="Select product" value={adjustment.productId} onChange={(productId) => setAdjustment({ ...adjustment, productId })} options={items.filter((item) => item.productType !== 'service').map((item) => ({ value: item.id, label: `${item.sku} — ${item.name}` }))} /></div></div>
+          <div className="form-row"><label>Movement</label><div className="inventory-select-wrap"><SelectMenu label="Stock movement" value={adjustment.direction} onChange={(direction) => setAdjustment({ ...adjustment, direction })} options={[{ value: 'increase', label: 'Increase' }, { value: 'decrease', label: 'Decrease' }]} /></div></div>
           <div className="form-row"><label>Quantity</label><input type="number" min="0.001" step="0.001" value={adjustment.quantity} onChange={(event) => setAdjustment({ ...adjustment, quantity: event.target.value })} /></div>
           <div className="form-row"><label>Reason</label><input value={adjustment.reason} onChange={(event) => setAdjustment({ ...adjustment, reason: event.target.value })} placeholder="Count correction, damage, etc." /></div>
         </div>
