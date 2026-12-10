@@ -7,16 +7,13 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatDateTime } from '../utils/format'
 import type { Asset, Customer, ServiceRequest } from '../types'
-
-const nextRequestAction: Partial<Record<ServiceRequest['status'], { status: string; label: string }>> = {
-  open: { status: 'assigned', label: 'Assign to me' },
-  assigned: { status: 'in_progress', label: 'Start work' },
-  in_progress: { status: 'resolved', label: 'Resolve request' },
-  on_hold: { status: 'in_progress', label: 'Resume work' },
-  resolved: { status: 'closed', label: 'Close request' },
-}
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthGate'
 
 export function ServiceRequests() {
+  const { user } = useAuth()
+  const canManage = user.role === 'admin' || user.role === 'field_tech'
+  const navigate = useNavigate()
   const [rows, setRows] = useState<ServiceRequest[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [assets, setAssets] = useState<Asset[]>([])
@@ -79,27 +76,17 @@ export function ServiceRequests() {
     }
   }
 
-  async function advanceRequest(request: ServiceRequest) {
-    const action = nextRequestAction[request.status]
-    if (!action) return
-    try {
-      const updated = await api.updateServiceRequestStatus(request.id, action.status)
-      setRows((current) => current.map((row) => row.id === updated.id ? updated : row))
-      setError(null)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update request status') }
-  }
-
   return (
     <div>
       <PageHeader
         title="Service requests"
         subtitle="Capture customer issues and planned service needs in one queue."
-        actions={
+        actions={canManage ? (
           <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
             <Plus size={16} />
             New request
           </button>
-        }
+        ) : undefined}
       />
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
@@ -179,7 +166,7 @@ export function ServiceRequests() {
           <div className="panel-header">
             <h2>{selected ? selected.requestNo : 'Request detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {selected && nextRequestAction[selected.status] && <button className="btn btn-secondary" type="button" onClick={() => void advanceRequest(selected)}>{nextRequestAction[selected.status]?.label}</button>}
+            {canManage && selected && ['open', 'assigned'].includes(selected.status) && <button className="btn btn-primary" type="button" onClick={() => navigate(`/field-services?request=${encodeURIComponent(selected.requestNo)}`)}>Assign technician</button>}
           </div>
           {selected ? (
             <div className="stack" style={{ padding: '1rem 1.05rem' }}>

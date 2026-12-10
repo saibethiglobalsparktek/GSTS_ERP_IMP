@@ -135,7 +135,7 @@ router.post('/users', asyncHandler(async (req, res) => {
   const { email, name, role, password } = req.body ?? {}
   const normalizedEmail = String(email || '').trim().toLowerCase()
   const fullName = String(name || '').trim()
-  if (!normalizedEmail || !fullName || !['admin', 'sales', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)) {
+  if (!normalizedEmail || !fullName || !['admin', 'sales', 'inventory', 'finance', 'field_tech'].includes(role)) {
     return res.status(400).json({ error: 'Provide a name, valid email, and supported role' })
   }
   const passwordHash = await hashPassword(password)
@@ -1530,13 +1530,8 @@ router.get(
        FROM service_requests sr
        JOIN customers c ON c.id = sr.customer_id
        WHERE sr.org_id = :org
-         AND (:tech = 0 OR EXISTS (
-           SELECT 1 FROM field_service_work_orders wo
-           JOIN field_technicians ft ON ft.id = wo.technician_id
-           WHERE wo.service_request_id = sr.id AND ft.user_id = :userId
-         ))
        ORDER BY sr.reported_at DESC`,
-      { org: ORG_ID, tech: req.user.role === 'field_tech' ? 1 : 0, userId: req.user.sub },
+      { org: ORG_ID },
     )
     res.json(rows.map(mapServiceRequest))
   }),
@@ -1654,11 +1649,9 @@ router.get(
   asyncHandler(async (req, res) => {
     const rows = await query(
       `SELECT wo.* FROM field_service_work_orders wo
-       LEFT JOIN field_technicians ft ON ft.id = wo.technician_id
        WHERE wo.org_id = :org
-         AND (:tech = 0 OR ft.user_id = :userId)
        ORDER BY wo.scheduled_start DESC`,
-      { org: ORG_ID, tech: req.user.role === 'field_tech' ? 1 : 0, userId: req.user.sub },
+      { org: ORG_ID },
     )
     res.json(rows.map(mapWorkOrder))
   }),
@@ -1833,7 +1826,14 @@ router.post('/work-orders/:id/parts', asyncHandler(async (req, res) => {
 router.get(
   '/technicians',
   asyncHandler(async (_req, res) => {
-    const rows = await query(`SELECT id, full_name AS name, is_available FROM field_technicians`)
+    const rows = await query(
+      `SELECT ft.id, ft.full_name AS name, ft.is_available
+       FROM field_technicians ft
+       JOIN users u ON u.id = ft.user_id
+       WHERE u.org_id = :org AND u.is_active = 1 AND ft.is_available = 1
+       ORDER BY ft.full_name`,
+      { org: ORG_ID },
+    )
     res.json(rows)
   }),
 )

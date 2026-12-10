@@ -18,8 +18,8 @@
 | Procurement (legacy) | Existing buying and vendor accounts | Dashboard, Purchasing, Inventory; new accounts should use Inventory Control |
 | Inventory Control | Stock, purchasing and receiving | Dashboard, Inventory, Purchasing; create purchase orders and receive goods |
 | Finance & Receivables | Customer billing and supplier payments | Dashboard, Customers, Orders, Invoices, Accounts Payable |
-| Service Manager | Service planning and contracts | Field Services, Service Requests, Assets, Contracts, Customers, Inventory |
-| Field Technician | Assigned field work | Field Services, Assets, Contracts, Inventory |
+| Service Manager (legacy) | Existing service manager accounts | Read service records; new accounts should use Field Service |
+| Field Service (`field_tech`) | Service requests, dispatch, installed assets, and contracts | Field Services, Service Requests, Assets, Contracts, Inventory |
 
 ## Security rules already in place
 
@@ -27,6 +27,8 @@
 - Role checks happen in both the frontend and the backend.
 - Purchase order creators cannot approve their own PO.
 - Inventory Control can create purchase orders; only an administrator can approve or reject them.
+- Field Service can create, activate, and cancel service contracts; the administrator has full access.
+- Field Service can create service requests and schedule work orders for active Field Service technicians.
 - Field technicians can only advance work assigned to them.
 - Expired or invalid sessions are rejected by the API.
 

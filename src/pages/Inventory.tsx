@@ -6,6 +6,7 @@ import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
+import { formatIndiaDateTime } from '../utils/format'
 import { formatCurrencyPrecise } from '../utils/format'
 import type { InventoryTransaction, Product, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
@@ -259,7 +260,7 @@ export function Inventory() {
       <section className="panel" style={{ marginTop: '1rem' }}>
         <div className="panel-header"><h2>Recent stock movements</h2><span className="muted">Latest 100 posted transactions</span></div>
         <div className="table-wrap"><table className="data"><thead><tr><th>Date</th><th>SKU</th><th>Product</th><th>Warehouse</th><th>Movement</th><th>Quantity</th><th>Reference</th></tr></thead>
-          <tbody>{transactions.map((row) => <tr key={row.id}><td>{row.createdAt}</td><td className="mono">{row.sku}</td><td>{row.productName}</td><td>{row.warehouse}</td><td>{row.type}</td><td>{row.quantity > 0 ? '+' : ''}{row.quantity}</td><td>{row.notes || row.referenceType || '—'}</td></tr>)}</tbody>
+          <tbody>{transactions.map((row) => <tr key={row.id}><td>{formatIndiaDateTime(row.createdAt)}</td><td className="mono">{row.sku}</td><td>{row.productName}</td><td>{row.warehouse}</td><td>{row.type}</td><td>{row.quantity > 0 ? '+' : ''}{row.quantity}</td><td>{row.notes || row.referenceType || '—'}</td></tr>)}</tbody>
         </table></div>
       </section>
 

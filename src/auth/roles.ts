@@ -7,7 +7,7 @@ export const roleLabels: Record<ErpRole, string> = {
   inventory: 'Inventory Control',
   finance: 'Finance & Receivables',
   service_manager: 'Service Manager',
-  field_tech: 'Field Technician',
+  field_tech: 'Field Service',
 }
 
 export const roleRoutes: Record<ErpRole, string[]> = {
@@ -17,7 +17,7 @@ export const roleRoutes: Record<ErpRole, string[]> = {
   inventory: ['/', '/inventory', '/purchasing'],
   finance: ['/', '/invoices', '/payables', '/customers', '/orders'],
   service_manager: ['/', '/field-services', '/service-requests', '/assets', '/contracts', '/customers', '/inventory'],
-  field_tech: ['/', '/field-services', '/assets', '/contracts', '/inventory'],
+  field_tech: ['/', '/field-services', '/service-requests', '/assets', '/contracts', '/inventory'],
 }
 
 export function canAccessRoute(role: ErpRole, path: string) {

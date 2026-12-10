@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthGate'
 
 export function Assets() {
   const { user } = useAuth()
-  const canManage = user.role === 'admin' || user.role === 'service_manager'
+  const canManage = user.role === 'admin' || user.role === 'field_tech'
   const [rows, setRows] = useState<Asset[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [error, setError] = useState<string | null>(null)

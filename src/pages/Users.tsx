@@ -36,7 +36,7 @@ export function Users() {
       <div className="form-grid">
         <div className="form-row"><label>Full name</label><input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></div>
         <div className="form-row"><label>Email</label><input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></div>
-        <div className="form-row"><label>Role</label><select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="sales">Sales &amp; Order Management</option><option value="inventory">Inventory Control</option><option value="finance">Finance &amp; Receivables</option><option value="service_manager">Service Manager</option><option value="field_tech">Field Technician</option><option value="admin">ERP Administrator</option></select></div>
+        <div className="form-row"><label>Role</label><select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="sales">Sales &amp; Order Management</option><option value="inventory">Inventory Control</option><option value="finance">Finance &amp; Receivables</option><option value="field_tech">Field Service</option><option value="admin">ERP Administrator</option></select></div>
         <div className="form-row"><label>Temporary password (12+ characters)</label><input type="password" minLength={12} required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></div>
       </div>
     </Modal>

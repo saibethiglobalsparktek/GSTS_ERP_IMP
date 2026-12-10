@@ -40,7 +40,7 @@ export default function App() {
         <Route path="customers" element={<ModuleRoute path="/customers" roles={['admin', 'sales', 'finance', 'service_manager']}><Customers /></ModuleRoute>} />
         <Route path="leads" element={<ModuleRoute path="/leads" roles={['admin', 'sales']}><Leads /></ModuleRoute>} />
         <Route path="field-services" element={<ModuleRoute path="/field-services" roles={['admin', 'service_manager', 'field_tech']}><FieldServices /></ModuleRoute>} />
-        <Route path="service-requests" element={<ModuleRoute path="/service-requests" roles={['admin', 'service_manager']}><ServiceRequests /></ModuleRoute>} />
+        <Route path="service-requests" element={<ModuleRoute path="/service-requests" roles={['admin', 'service_manager', 'field_tech']}><ServiceRequests /></ModuleRoute>} />
         <Route path="assets" element={<ModuleRoute path="/assets" roles={['admin', 'service_manager', 'field_tech']}><Assets /></ModuleRoute>} />
         <Route path="contracts" element={<ModuleRoute path="/contracts" roles={['admin', 'sales', 'service_manager', 'field_tech']}><Contracts /></ModuleRoute>} />
         <Route path="*" element={<RoleHome />} />

@@ -65,7 +65,7 @@ User roles act as ERP responsibilities: each gets a focused navigation menu, dir
 | Procurement (legacy) | Dashboard, Purchasing, Inventory | Existing accounts can view purchase records; new accounts should use Inventory Control |
 | Inventory Control | Dashboard, Inventory, Purchasing | Maintain vendors, products and stock; create purchase orders and receive goods |
 | Finance & Receivables | Dashboard, Customers, Orders, Invoices, Accounts Payable | Manage customer collections and supplier invoices and payments; read purchase-order and receipt details for matching |
-| Service Manager | Dashboard, Field Services, Service Requests, Assets, Contracts, Customers, Inventory | Dispatch service work and maintain service records |
-| Field Technician | Dashboard, Field Services, Assets, Contracts, Inventory | View assigned work and record progress and parts used |
+| Service Manager (legacy) | Existing accounts only | Read service records; new accounts should use Field Service |
+| Field Service | Dashboard, Service Requests, Field Services, Assets, Contracts, Inventory | Create requests, dispatch technicians, manage installed assets and contracts, and record field work |
 
 This project is still a prototype. Before production use, add accounting ledger posting, supplier tax/freight/discount handling, currency configuration, full multi-line shipping UI, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.

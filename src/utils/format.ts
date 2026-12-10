@@ -23,14 +23,7 @@ export function formatDate(value: string): string {
 }
 
 export function formatDateTime(value: string): string {
-  if (!value) return '—'
-  const normalized = value.includes('T') ? value : value.replace(' ', 'T')
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(normalized))
+  return formatIndiaDateTime(value)
 }
 
 function parseIndiaDateTime(value: string): Date {
@@ -41,11 +34,12 @@ function parseIndiaDateTime(value: string): Date {
 
 export function formatIndiaDateTime(value: string): string {
   if (!value) return '—'
-  return new Intl.DateTimeFormat('en-IN', {
+  const formatted = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
     day: '2-digit', month: 'short', year: 'numeric',
-    hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+    hour: 'numeric', minute: '2-digit', hour12: true,
   }).format(parseIndiaDateTime(value))
+  return formatted
 }
 
 export function isIndiaDateTimePast(value: string): boolean {

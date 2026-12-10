@@ -94,9 +94,12 @@ export function authorize(req, res, next) {
       || (read && ['finance', 'inventory'].includes(role))
   }
   else if (path.startsWith('/invoices')) allowed = role === 'finance' || (read && role === 'sales')
-  else if (path.startsWith('/assets') || path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'service_manager'
-  else if (path.startsWith('/service-requests')) allowed = role === 'service_manager' || (role === 'field_tech' && read)
-  else if (path.startsWith('/work-orders')) allowed = role === 'service_manager' || (role === 'field_tech' && (read || (method === 'PATCH' && path.endsWith('/advance')) || (method === 'POST' && path.endsWith('/parts'))))
+  else if (path.startsWith('/assets')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'field_tech'
+  else if (path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'field_tech'
+  else if (path.startsWith('/service-requests')) allowed = read ? serviceRoles.includes(role) : role === 'field_tech'
+  else if (path.startsWith('/work-orders')) allowed = read
+    ? serviceRoles.includes(role)
+    : role === 'field_tech' && ((method === 'POST' && path === '/work-orders') || (method === 'PATCH' && path.endsWith('/advance')) || (method === 'POST' && path.endsWith('/parts')))
   else if (path.startsWith('/technicians')) allowed = serviceRoles.includes(role) && read
   if (!allowed) return res.status(403).json({ error: 'Your role cannot perform this action' })
   next()

@@ -9,10 +9,12 @@ import { formatDateTime } from '../utils/format'
 import type { FieldWorkOrder, Product, ServiceRequest } from '../types'
 import { dateTimeInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
+import { useSearchParams } from 'react-router-dom'
 
 export function FieldServices() {
   const { user } = useAuth()
-  const canDispatch = user.role === 'admin' || user.role === 'service_manager'
+  const [searchParams] = useSearchParams()
+  const canDispatch = user.role === 'admin' || user.role === 'field_tech'
   const [rows, setRows] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -43,11 +45,24 @@ export function FieldServices() {
       setRequests(serviceRequests)
       setProducts(productRows.filter((product) => product.productType !== 'service'))
       setPartForm((current) => ({ ...current, productId: current.productId || productRows.find((product) => product.productType !== 'service')?.id || '' }))
+      const requestedRequest = searchParams.get('request')
+      const activeWorkOrderRequests = new Set(workOrders
+        .filter((workOrder) => ['scheduled', 'en_route', 'on_site'].includes(workOrder.status))
+        .map((workOrder) => workOrder.requestNo))
+      const availableRequests = serviceRequests.filter((request) =>
+        ['open', 'assigned'].includes(request.status) && !activeWorkOrderRequests.has(request.requestNo),
+      )
       if (techRows.length) {
         setTechnicians(techRows.map((t) => t.name))
-        setForm((f) => ({ ...f, technician: f.technician || techRows[0].name, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
+        setForm((f) => ({ ...f, technician: f.technician || techRows[0].name, requestNo: requestedRequest && availableRequests.some((r) => r.requestNo === requestedRequest) ? requestedRequest : f.requestNo && availableRequests.some((r) => r.requestNo === f.requestNo) ? f.requestNo : availableRequests[0]?.requestNo || '' }))
       } else {
-        setForm((f) => ({ ...f, requestNo: f.requestNo || serviceRequests[0]?.requestNo || '' }))
+        setForm((f) => ({ ...f, requestNo: requestedRequest && availableRequests.some((r) => r.requestNo === requestedRequest) ? requestedRequest : availableRequests[0]?.requestNo || '' }))
+      }
+      if (requestedRequest) {
+        setOpen(true)
+        if (!availableRequests.some((r) => r.requestNo === requestedRequest)) {
+          setError('This request already has an active work order or is no longer available to schedule.')
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load field services')
@@ -68,6 +83,13 @@ export function FieldServices() {
       return matchesQuery && matchesStatus
     })
   }, [rows, query, status])
+
+  const activeRequestNos = new Set(rows
+    .filter((workOrder) => ['scheduled', 'en_route', 'on_site'].includes(workOrder.status))
+    .map((workOrder) => workOrder.requestNo))
+  const schedulableRequests = requests.filter((request) =>
+    ['open', 'assigned'].includes(request.status) && !activeRequestNos.has(request.requestNo),
+  )
 
   async function advanceStatus(id: string) {
     try {
@@ -91,6 +113,7 @@ export function FieldServices() {
       })
       setRows((prev) => [created, ...prev])
       setRequests((current) => current.map((request) => request.requestNo === created.requestNo ? { ...request, status: 'assigned' } : request))
+      setError(null)
       setOpen(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to schedule work order')
@@ -112,14 +135,14 @@ export function FieldServices() {
         title="Field services"
         subtitle="Assign technicians, coordinate schedules, and track work through completion."
         actions={canDispatch ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+          <button className="btn btn-primary" type="button" onClick={() => { setError(null); setOpen(true) }}>
             <Plus size={16} />
             Schedule work order
           </button>
         : undefined}
       />
 
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
+      {error && !open ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Work orders" value={rows.length} />
@@ -261,12 +284,13 @@ export function FieldServices() {
             <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void createWorkOrder()}>
+            <button className="btn btn-primary" type="button" disabled={!schedulableRequests.length} onClick={() => void createWorkOrder()}>
               Schedule
             </button>
           </>
         }
       >
+        {error ? <div className="workflow-error" role="alert">{error}</div> : null}
         <div className="form-grid">
           <div className="form-row">
             <label>Service request</label>
@@ -274,12 +298,13 @@ export function FieldServices() {
               value={form.requestNo}
               onChange={(e) => setForm({ ...form, requestNo: e.target.value })}
             >
-              {requests.map((r) => (
+              {schedulableRequests.map((r) => (
                 <option key={r.id} value={r.requestNo}>
                   {r.requestNo} — {r.subject}
                 </option>
               ))}
             </select>
+            {!schedulableRequests.length && <small className="muted">All service requests already have active work orders or are closed.</small>}
           </div>
           <div className="form-row">
             <label>Technician</label>
