@@ -9,6 +9,7 @@ import { api } from '../api/client'
 import { formatCurrencyPrecise } from '../utils/format'
 import type { InventoryTransaction, Product, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Inventory() {
   const { user } = useAuth()
@@ -18,11 +19,11 @@ export function Inventory() {
   const [items, setItems] = useState<Product[]>([])
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [open, setOpen] = useState(false)
-  const [alertMessage, setAlertMessage] = useState<string | null>(null)
+  const setAlertMessage = useToastMessage('error')
   const [adjustmentOpen, setAdjustmentOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [adjustment, setAdjustment] = useState({ productId: '', direction: 'increase', quantity: '1', reason: '' })
@@ -54,12 +55,6 @@ export function Inventory() {
   useEffect(() => {
     void load()
   }, [])
-
-  useEffect(() => {
-    if (!alertMessage) return
-    const timer = window.setTimeout(() => setAlertMessage(null), 4000)
-    return () => window.clearTimeout(timer)
-  }, [alertMessage])
 
   const filtered = useMemo(() => {
     return items.filter((p) => {
@@ -132,8 +127,6 @@ export function Inventory() {
           </>
         : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="SKUs" value={items.length} />
@@ -322,10 +315,6 @@ export function Inventory() {
           </div>
         </div>
       </Modal>}
-      {alertMessage ? <div className="toast-alert" role="alert">
-        <span>{alertMessage}</span>
-        <button type="button" aria-label="Dismiss alert" onClick={() => setAlertMessage(null)}>×</button>
-      </div> : null}
       {canManageStock && <Modal title="Stock adjustment" open={adjustmentOpen} onClose={() => setAdjustmentOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(false)}>Cancel</button>
         <button className="btn btn-primary" type="button" onClick={() => void adjustStock()}>Post adjustment</button>

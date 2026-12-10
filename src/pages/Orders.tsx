@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, OrderLine, Product, SalesOrder, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Orders() {
   const { user } = useAuth()
@@ -21,8 +22,8 @@ export function Orders() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState(false)
-  const [notice, setNotice] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const setNotice = useToastMessage('success')
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -67,7 +68,12 @@ export function Orders() {
     ;(async () => {
       try {
         const orderLines = await api.getOrderLines(selectedId)
-        if (active) setLines(orderLines)
+        if (active) {
+          setLines(orderLines)
+          if (!orderLines.length && orders.find((order) => order.id === selectedId)?.status === 'draft') {
+            setError('This draft has no order items, so it cannot be confirmed. Cancel this draft and create a new order with at least one product.')
+          }
+        }
       } catch (err) {
         if (active) {
           setLines([])
@@ -179,9 +185,6 @@ export function Orders() {
         <span>Draft</span><ArrowRight size={14} /><span>Fulfill</span><ArrowRight size={14} /><span>Ship</span><ArrowRight size={14} /><span className="crm-outcomes">Invoice</span>
         </div>
       </section>
-
-      {error ? <div className="workflow-error" role="alert">{error}</div> : null}
-      {notice ? <div className="workflow-notice" role="status">{notice}</div> : null}
 
       <div className="stats-grid order-stat-grid">
         <StatCard label="Orders" value={orders.length} />
@@ -319,7 +322,6 @@ export function Orders() {
                   </tbody>
                 </table>
                 </div>
-              {selected.status === 'draft' && !linesLoading && lines.length === 0 && <p className="workflow-error">This draft has no order items, so it cannot be confirmed. Cancel this draft and create a new order with at least one product.</p>}
               </div>
               <div className="order-total">
                 <span>Subtotal {formatCurrencyPrecise(selected.subtotal)} · Tax + shipping included</span>

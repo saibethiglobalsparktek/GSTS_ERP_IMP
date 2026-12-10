@@ -9,6 +9,7 @@ import { formatDateTime } from '../utils/format'
 import type { FieldWorkOrder, Product, ServiceRequest } from '../types'
 import { dateTimeInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function FieldServices() {
   const { user } = useAuth()
@@ -17,7 +18,7 @@ export function FieldServices() {
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [technicians, setTechnicians] = useState<string[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
@@ -118,8 +119,6 @@ export function FieldServices() {
           </button>
         : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Work orders" value={rows.length} />

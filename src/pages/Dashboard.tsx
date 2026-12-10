@@ -10,6 +10,7 @@ import type { DashboardStats, FieldWorkOrder, Invoice, ServiceRequest } from '..
 import type { LeadDashboard } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { formatIndiaDateTime } from '../utils/format'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 const emptyStats: DashboardStats = {
   openOrders: 0,
@@ -32,7 +33,7 @@ export function Dashboard() {
   const [workOrders, setWorkOrders] = useState<FieldWorkOrder[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
 
   useEffect(() => {
     let cancelled = false
@@ -72,12 +73,6 @@ export function Dashboard() {
         title="Operations dashboard"
         subtitle="A live view of inventory, orders, billing, and service operations."
       />
-
-      {error ? (
-        <div className="panel" style={{ padding: '1rem', marginBottom: '1rem', color: 'var(--danger)' }}>
-          Dashboard information is temporarily unavailable. Refresh the page or contact your administrator if the issue continues.
-        </div>
-      ) : null}
 
       <div className="stats-grid">
         <StatCard label="Open orders" value={stats.openOrders} meta="Awaiting fulfillment" />

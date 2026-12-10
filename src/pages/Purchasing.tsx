@@ -8,6 +8,7 @@ import { formatCurrencyPrecise, formatDate, formatDateTime } from '../utils/form
 import type { Product, PurchaseOrder, PurchaseOrderLine, Vendor, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { StatusBadge } from '../components/ui/StatusBadge'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Purchasing() {
   const { user } = useAuth()
@@ -23,7 +24,7 @@ export function Purchasing() {
   const [selectedId, setSelectedId] = useState('')
   const [open, setOpen] = useState(false)
   const [vendorOpen, setVendorOpen] = useState(false)
-  const [error, setError] = useState('')
+  const setError = useToastMessage('error')
   const [form, setForm] = useState({ vendorId: '', productId: '', quantity: '1', expectedDate: '', warehouse: '' })
   const [vendorName, setVendorName] = useState('')
   const [rejectOpen, setRejectOpen] = useState(false)
@@ -101,7 +102,6 @@ export function Purchasing() {
     <PageHeader title="Purchasing" subtitle="Purchase requests, approval control, vendors, and stock receipts" actions={canBuy ?
       <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}><Plus size={16} /> New purchase order</button>
     : undefined} />
-    {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
     <div className="stats-grid">
       <StatCard label="Purchase orders" value={orders.length} />
       <StatCard label="Awaiting approval" value={orders.filter((order) => order.status === 'awaiting_approval').length} />

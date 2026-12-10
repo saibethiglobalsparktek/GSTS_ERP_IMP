@@ -8,6 +8,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import type { PurchaseOrder, PurchaseOrderLine, VendorInvoice } from '../types'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import { dateInputValue } from '../utils/dateInput'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Payables() {
   const [invoices, setInvoices] = useState<VendorInvoice[]>([])
@@ -16,7 +17,9 @@ export function Payables() {
   const [lineQuantities, setLineQuantities] = useState<Record<string, string>>({})
   const [loadingLines, setLoadingLines] = useState(false)
   const [loadingPurchaseOrders, setLoadingPurchaseOrders] = useState(true)
-  const [error, setError] = useState('')
+  const [purchaseOrdersLoaded, setPurchaseOrdersLoaded] = useState(false)
+  const setError = useToastMessage('error')
+  const notifyInfo = useToastMessage('info')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
@@ -31,9 +34,16 @@ export function Payables() {
     void Promise.all([api.getVendorInvoices(), api.getPurchaseOrders()]).then(([invoiceRows, poRows]) => {
       setInvoices(invoiceRows)
       setPurchaseOrders(poRows.filter((po) => ['partially_received', 'received'].includes(po.status) && Boolean(po.approvedBy)))
+      setPurchaseOrdersLoaded(true)
     }).catch((err) => setError(err instanceof Error ? err.message : 'Could not load Accounts Payable'))
       .finally(() => setLoadingPurchaseOrders(false))
   }, [])
+
+  useEffect(() => {
+    if (purchaseOrdersLoaded && !purchaseOrders.length) {
+      notifyInfo('No invoice-ready purchase orders. A PO must be approved and have received quantities before you can enter its supplier invoice.')
+    }
+  }, [notifyInfo, purchaseOrders.length, purchaseOrdersLoaded])
 
   useEffect(() => {
     if (!form.purchaseOrderId) { setLines([]); setLineQuantities({}); return }
@@ -93,8 +103,6 @@ export function Payables() {
   return <div>
     <PageHeader title="Accounts Payable" subtitle="Match supplier invoices to approved purchase orders and warehouse receipts, then track payments."
       actions={<button className="btn btn-primary" type="button" disabled={loadingPurchaseOrders || !purchaseOrders.length} onClick={() => setCreateOpen(true)}><Plus size={16} /> Enter supplier invoice</button>} />
-    {error && <div className="workflow-error" role="alert">{error}</div>}
-    {!loadingPurchaseOrders && !purchaseOrders.length && <div className="workflow-notice" role="status">No invoice-ready purchase orders. A PO must be approved and have received quantities before you can enter its supplier invoice.</div>}
     <div className="stats-grid">
       <StatCard label="Supplier invoices" value={invoices.length} />
       <StatCard label="Open payables" value={formatCurrencyPrecise(outstanding)} />

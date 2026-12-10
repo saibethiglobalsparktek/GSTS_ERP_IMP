@@ -9,6 +9,7 @@ import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, Invoice, InvoiceLine, InvoicePayment, Product, SalesOrder } from '../types'
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 type CreateMode = 'standalone' | 'from_order'
 
@@ -23,8 +24,8 @@ export function Invoices() {
   const [payments, setPayments] = useState<InvoicePayment[]>([])
   const [loading, setLoading] = useState(true)
   const [linesLoading, setLinesLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState('')
+  const setError = useToastMessage('error')
+  const setNotice = useToastMessage('success')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -169,6 +170,17 @@ export function Invoices() {
     : editing
       ? Boolean(form.customerId && validInvoiceDates && Number.isFinite(Number(form.totalAmount)) && Number(form.totalAmount) > 0)
       : Boolean(form.customerId && validInvoiceDates && draftSubtotal > 0 && !hasInvalidInvoiceLines)
+  const paymentExceedsBalance = Boolean(paymentInvoice && Number(paymentAmount) > paymentInvoice.balanceDue)
+
+  useEffect(() => {
+    if (hasInvalidInvoiceLines) {
+      setError('Check each line: quantity must be positive, price cannot be negative, and discount must be 0–100%.')
+    }
+  }, [hasInvalidInvoiceLines, setError])
+
+  useEffect(() => {
+    if (paymentExceedsBalance) setError('Payment cannot exceed the remaining balance.')
+  }, [paymentExceedsBalance, setError])
 
   function resetCreateForm() {
     const active = activeCustomers[0] ?? customers[0]
@@ -365,9 +377,6 @@ export function Invoices() {
           <span>Draft</span><ArrowRight size={14} /><span>Issue</span><ArrowRight size={14} /><span>Collect payment</span><ArrowRight size={14} /><span className="crm-outcomes">Paid / overdue</span>
         </div>
       </section>
-
-      {error && !open && !paymentInvoice ? <div className="workflow-error" role="alert">{error}</div> : null}
-      {notice ? <div className="workflow-notice" role="status">{notice}</div> : null}
 
       <div className="stats-grid invoice-stat-grid">
         <StatCard label="Invoices" value={rows.length} />
@@ -611,7 +620,6 @@ export function Invoices() {
             </>
           }
         >
-          {error && open ? <div className="workflow-error" role="alert">{error}</div> : null}
           {!editing ? (
             <div className="form-row" style={{ marginBottom: '0.75rem' }}>
               <label>Create from</label>
@@ -725,7 +733,6 @@ export function Invoices() {
                     <div className="form-row"><label>Discount %</label><input type="number" min="0" max="100" step="0.01" value={line.discountPct} onChange={(e) => { const next = [...invoiceLines]; next[index] = { ...line, discountPct: e.target.value }; setInvoiceLines(next) }} /></div>
                     {invoiceLines.length > 1 ? <button className="btn btn-secondary invoice-remove-line" type="button" onClick={() => setInvoiceLines(invoiceLines.filter((_, i) => i !== index))}>Remove</button> : null}
                   </div>)}
-                  {hasInvalidInvoiceLines ? <small className="invoice-validation">Check each line: quantity must be positive, price cannot be negative, and discount must be 0–100%.</small> : null}
                   <div className="invoice-totals-preview">
                     <span>Subtotal <strong>{formatCurrencyPrecise(draftSubtotal)}</strong></span>
                     <span>Tax (8%) <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
@@ -762,7 +769,6 @@ export function Invoices() {
           </>
         }
       >
-        {error && paymentInvoice ? <div className="workflow-error" role="alert">{error}</div> : null}
         <div className="form-grid">
           <div className="form-row">
             <label>Remaining balance</label>
@@ -779,7 +785,6 @@ export function Invoices() {
               value={paymentAmount}
               onChange={(event) => setPaymentAmount(event.target.value)}
             />
-            {paymentInvoice && Number(paymentAmount) > paymentInvoice.balanceDue ? <small className="invoice-validation">Payment cannot exceed the remaining balance.</small> : null}
           </div>
           <div className="form-row">
             <label>Payment date</label>

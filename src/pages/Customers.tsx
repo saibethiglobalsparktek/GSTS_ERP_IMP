@@ -8,12 +8,13 @@ import { api } from '../api/client'
 import { formatCurrency } from '../utils/format'
 import type { Customer } from '../types'
 import { useAuth } from '../auth/AuthGate'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 export function Customers() {
   const { user } = useAuth()
   const canManageCustomers = user.role === 'admin' || user.role === 'sales'
   const [rows, setRows] = useState<Customer[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -93,8 +94,6 @@ export function Customers() {
           </button>
         : undefined}
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Accounts" value={rows.length} />

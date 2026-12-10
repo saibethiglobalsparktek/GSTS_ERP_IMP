@@ -7,6 +7,7 @@ import { SelectMenu } from '../components/ui/SelectMenu'
 import { api } from '../api/client'
 import type { Lead, LeadHistory } from '../types'
 import { formatIndiaDateTime, indiaDateTimeInputValue, indiaInputToUtcDateTime, isIndiaDateTimePast } from '../utils/format'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 const emptyForm = { name: '', company: '', email: '', phone: '', source: '', followUpAt: '' }
 const statuses: Lead['status'][] = ['new', 'contacted', 'qualified', 'unqualified', 'won', 'lost']
@@ -22,7 +23,7 @@ export function Leads() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Lead | null>(null)
   const [form, setForm] = useState(emptyForm)
-  const [error, setError] = useState('')
+  const setError = useToastMessage('error')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -87,7 +88,6 @@ export function Leads() {
         <span>New</span><ArrowRight size={14} /><span>Contacted</span><ArrowRight size={14} /><span>Qualified</span><ArrowRight size={14} /><span className="crm-outcomes">Won / Lost</span>
       </div>
     </section>
-    {error && <div className="workflow-error" role="alert">{error}</div>}
       <div className="stats-grid lead-stat-grid">
       <StatCard label="Total leads" value={leads.length} />
       <StatCard label="Open leads" value={leads.filter((l) => !['won', 'lost'].includes(l.status)).length} />
@@ -127,7 +127,6 @@ export function Leads() {
         <label className="form-row"><span>Phone</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
         <label className="form-row"><span>Source</span><input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></label>
         <label className="form-row"><span>Follow-up</span><input type="datetime-local" value={form.followUpAt} onChange={(e) => setForm({ ...form, followUpAt: e.target.value })} /></label>
-        {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
         <div className="modal-actions"><button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save lead'}</button></div>
       </form>
     </Modal>

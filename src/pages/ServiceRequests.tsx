@@ -7,6 +7,7 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatDateTime } from '../utils/format'
 import type { Asset, Customer, ServiceRequest } from '../types'
+import { useToastMessage } from '../components/ui/ToastProvider'
 
 const nextRequestAction: Partial<Record<ServiceRequest['status'], { status: string; label: string }>> = {
   open: { status: 'assigned', label: 'Assign to me' },
@@ -20,7 +21,7 @@ export function ServiceRequests() {
   const [rows, setRows] = useState<ServiceRequest[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [assets, setAssets] = useState<Asset[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -101,8 +102,6 @@ export function ServiceRequests() {
           </button>
         }
       />
-
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div className="stats-grid">
         <StatCard label="Requests" value={rows.length} />
