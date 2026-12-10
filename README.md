@@ -44,7 +44,7 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 
 - CRM users can capture and update sales leads, search and filter the lead list, track follow-up dates and statuses, assign or reassign leads to active sales executives, and review assignment and activity history. Dashboard CRM cards summarize leads, customers, and pending follow-ups.
 - Inventory adjustments and receipts are recorded as stock movements with warehouse balances.
-- Procurement submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
+- Inventory submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
 - Finance records supplier invoices against received purchase-order lines; the server performs a three-way match against the approved PO unit cost and remaining received quantity before allowing payment.
 - Supplier invoices support partial payments and retain payment method and reference details; the Accounts Payable work area shows overdue balances.
 - Sales orders contain product lines, reserve available stock on confirmation, and reduce inventory on shipment.
@@ -62,8 +62,8 @@ User roles act as ERP responsibilities: each gets a focused navigation menu, dir
 | --- | --- | --- |
 | ERP Administrator | All modules, Users & access | Full access and account administration |
 | Order Management | Dashboard, Customers, Orders, Contracts | Maintain customer accounts and process sales orders |
-| Procurement | Dashboard, Purchasing, Inventory | Maintain vendors and purchase orders; view stock |
-| Inventory Control | Dashboard, Inventory, Purchasing | Maintain products and stock; receive purchase orders |
+| Procurement (legacy) | Dashboard, Purchasing, Inventory | Existing accounts can view purchase records; new accounts should use Inventory Control |
+| Inventory Control | Dashboard, Inventory, Purchasing | Maintain vendors, products and stock; create purchase orders and receive goods |
 | Finance & Receivables | Dashboard, Customers, Orders, Invoices, Accounts Payable | Manage customer collections and supplier invoices and payments; read purchase-order and receipt details for matching |
 | Service Manager | Dashboard, Field Services, Service Requests, Assets, Contracts, Customers, Inventory | Dispatch service work and maintain service records |
 | Field Technician | Dashboard, Field Services, Assets, Contracts, Inventory | View assigned work and record progress and parts used |

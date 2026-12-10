@@ -22,6 +22,7 @@ export function Payables() {
   const [createOpen, setCreateOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [paymentInvoice, setPaymentInvoice] = useState<VendorInvoice | null>(null)
+  const [paymentError, setPaymentError] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer')
   const [paymentReference, setPaymentReference] = useState('')
@@ -82,11 +83,12 @@ export function Payables() {
   async function recordPayment() {
     if (!paymentInvoice) return
     setSaving(true)
+    setPaymentError('')
     try {
       const updated = await api.payVendorInvoice(paymentInvoice.id, { amount: Number(paymentAmount), method: paymentMethod, reference: paymentReference })
       setInvoices((rows) => rows.map((invoice) => invoice.id === updated.id ? updated : invoice))
-      setPaymentInvoice(null); setPaymentAmount(''); setPaymentReference(''); setError('')
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not record supplier payment') }
+      setPaymentInvoice(null); setPaymentAmount(''); setPaymentReference(''); setPaymentError(''); setError('')
+    } catch (err) { setPaymentError(err instanceof Error ? err.message : 'Could not record supplier payment') }
     finally { setSaving(false) }
   }
 
@@ -112,7 +114,7 @@ export function Payables() {
           <td className="mono">{invoice.vendorInvoiceNo}</td><td>{invoice.vendorName}</td><td className="mono">{invoice.poNo}</td>
           <td>{formatDate(invoice.invoiceDate)}</td><td>{formatDate(invoice.dueDate)}</td><td>{formatCurrencyPrecise(invoice.subtotal)}</td>
           <td>{formatCurrencyPrecise(invoice.amountPaid)}</td><td>{formatCurrencyPrecise(invoice.balanceDue)}</td>
-          <td><StatusBadge value={invoice.balanceDue > 0 && invoice.dueDate < new Date().toISOString().slice(0, 10) ? 'overdue' : invoice.status} /></td><td>{invoice.balanceDue > 0 && <button className="btn btn-secondary" type="button" onClick={() => { setPaymentInvoice(invoice); setPaymentAmount(String(invoice.balanceDue)) }}><CircleDollarSign size={15} /> Pay</button>}</td>
+          <td><StatusBadge value={invoice.balanceDue > 0 && invoice.dueDate < new Date().toISOString().slice(0, 10) ? 'overdue' : invoice.status} /></td><td>{invoice.balanceDue > 0 && <button className="btn btn-secondary" type="button" onClick={() => { setPaymentError(''); setPaymentInvoice(invoice); setPaymentAmount(String(invoice.balanceDue)) }}><CircleDollarSign size={15} /> Pay</button>}</td>
         </tr>)}</tbody>
       </table>{!filteredInvoices.length && <div className="empty">No supplier invoices match this view.</div>}</div>
     </section>
@@ -136,10 +138,11 @@ export function Payables() {
       {!loadingLines && form.purchaseOrderId && lines.length === 0 && <div className="empty">All received quantities for this PO have already been invoiced.</div>}
     </Modal>
 
-    <Modal title={`Pay supplier invoice${paymentInvoice ? ` - ${paymentInvoice.vendorInvoiceNo}` : ''}`} open={Boolean(paymentInvoice)} onClose={() => setPaymentInvoice(null)} footer={<>
-      <button className="btn btn-secondary" type="button" onClick={() => setPaymentInvoice(null)}>Cancel</button>
+    <Modal title={`Pay supplier invoice${paymentInvoice ? ` - ${paymentInvoice.vendorInvoiceNo}` : ''}`} open={Boolean(paymentInvoice)} onClose={() => { setPaymentInvoice(null); setPaymentError('') }} footer={<>
+      <button className="btn btn-secondary" type="button" onClick={() => { setPaymentInvoice(null); setPaymentError('') }}>Cancel</button>
       <button className="btn btn-primary" type="button" disabled={saving || Number(paymentAmount) <= 0} onClick={() => void recordPayment()}>Record payment</button>
     </>}>
+      {paymentError && <div className="workflow-error" role="alert">{paymentError}</div>}
       <div className="form-grid">
         <div className="form-row"><label>Remaining balance</label><div>{paymentInvoice ? formatCurrencyPrecise(paymentInvoice.balanceDue) : ''}</div></div>
         <div className="form-row"><label>Payment amount</label><input type="number" min="0.01" step="0.01" max={paymentInvoice?.balanceDue} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></div>

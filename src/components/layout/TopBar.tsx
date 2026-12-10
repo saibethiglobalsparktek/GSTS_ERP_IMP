@@ -75,7 +75,7 @@ export function TopBar() {
         { label: 'Overdue invoices', detail: 'Review receivables and follow up', to: '/invoices', count: canAccessRoute(user.role, '/invoices') ? stats.overdueInvoices : 0 },
         { label: 'Low or out of stock', detail: 'Review replenishment needs', to: '/inventory', count: canAccessRoute(user.role, '/inventory') ? stats.lowStockItems : 0 },
         { label: 'Open service requests', detail: 'Review the service queue', to: '/service-requests', count: canAccessRoute(user.role, '/service-requests') ? stats.openServiceRequests : 0 },
-        { label: 'Purchase orders awaiting approval', detail: 'Review submitted procurement requests', to: '/purchasing', count: user.role === 'admin' ? purchaseOrders.filter((order) => order.status === 'awaiting_approval').length : 0 },
+        { label: 'Purchase orders awaiting approval', detail: 'Review submitted inventory purchase orders', to: '/purchasing', count: user.role === 'admin' ? purchaseOrders.filter((order) => order.status === 'awaiting_approval').length : 0 },
         { label: 'Overdue vendor invoices', detail: 'Review supplier payments in Accounts Payable', to: '/payables', count: vendorInvoices.filter((invoice) => invoice.balanceDue > 0 && invoice.dueDate < today).length },
       ].filter((item) => item.count > 0)
       setAlerts(next)

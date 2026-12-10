@@ -135,7 +135,7 @@ router.post('/users', asyncHandler(async (req, res) => {
   const { email, name, role, password } = req.body ?? {}
   const normalizedEmail = String(email || '').trim().toLowerCase()
   const fullName = String(name || '').trim()
-  if (!normalizedEmail || !fullName || !['admin', 'sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)) {
+  if (!normalizedEmail || !fullName || !['admin', 'sales', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)) {
     return res.status(400).json({ error: 'Provide a name, valid email, and supported role' })
   }
   const passwordHash = await hashPassword(password)

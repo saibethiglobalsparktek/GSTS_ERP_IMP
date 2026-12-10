@@ -15,8 +15,8 @@
 | --- | --- | --- |
 | ERP Administrator | Full access and user setup | All modules, Users & access |
 | Order Management (`sales`) | Customer and sales order work | Dashboard, Customers, Orders, Contracts, Leads |
-| Procurement | Buying and vendor work | Dashboard, Purchasing, Inventory |
-| Inventory Control | Stock and receiving | Dashboard, Inventory, Purchasing |
+| Procurement (legacy) | Existing buying and vendor accounts | Dashboard, Purchasing, Inventory; new accounts should use Inventory Control |
+| Inventory Control | Stock, purchasing and receiving | Dashboard, Inventory, Purchasing; create purchase orders and receive goods |
 | Finance & Receivables | Customer billing and supplier payments | Dashboard, Customers, Orders, Invoices, Accounts Payable |
 | Service Manager | Service planning and contracts | Field Services, Service Requests, Assets, Contracts, Customers, Inventory |
 | Field Technician | Assigned field work | Field Services, Assets, Contracts, Inventory |
@@ -26,6 +26,7 @@
 - Passwords are hashed before storage.
 - Role checks happen in both the frontend and the backend.
 - Purchase order creators cannot approve their own PO.
+- Inventory Control can create purchase orders; only an administrator can approve or reject them.
 - Field technicians can only advance work assigned to them.
 - Expired or invalid sessions are rejected by the API.
 

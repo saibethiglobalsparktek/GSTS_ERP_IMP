@@ -11,8 +11,8 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 
 export function Purchasing() {
   const { user } = useAuth()
-  const canBuy = user.role === 'admin' || user.role === 'procurement'
-  const canReceive = canBuy || user.role === 'inventory'
+  const canBuy = user.role === 'admin' || user.role === 'inventory'
+  const canReceive = canBuy
   const canApprove = user.role === 'admin'
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
   const [vendors, setVendors] = useState<Vendor[]>([])
@@ -98,7 +98,7 @@ export function Purchasing() {
 
   const selected = orders.find((order) => order.id === selectedId)
   return <div>
-    <PageHeader title="Purchasing" subtitle="Purchase requests, approval control, vendors, and stock receipts" actions={canBuy ?
+    <PageHeader title="Purchasing" subtitle="Inventory replenishment, purchase order approval, vendors, and stock receipts" actions={canBuy ?
       <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}><Plus size={16} /> New purchase order</button>
     : undefined} />
     {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
@@ -159,7 +159,7 @@ export function Purchasing() {
       <button className="btn btn-secondary" type="button" onClick={() => setRejectOpen(false)}>Cancel</button>
       <button className="btn btn-primary" type="button" disabled={reviewing || rejectReason.trim().length < 5 || !selected} onClick={() => selected && void review(selected, 'reject', rejectReason)}>Reject PO</button>
     </>}>
-      <p className="muted">Add a reason so procurement can understand what needs to change.</p>
+      <p className="muted">Add a reason so the Inventory team can understand what needs to change.</p>
       <div className="form-row"><label>Rejection reason</label><textarea rows={4} maxLength={1000} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} /></div>
     </Modal>
   </div>

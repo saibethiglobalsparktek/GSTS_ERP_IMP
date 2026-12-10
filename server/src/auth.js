@@ -75,11 +75,17 @@ export function authorize(req, res, next) {
     ? ['sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)
     : role === 'inventory'
   else if (path.startsWith('/inventory')) allowed = role === 'inventory' || (read && ['procurement', 'service_manager', 'field_tech'].includes(role))
-  else if (path.startsWith('/vendors')) allowed = read ? ['procurement', 'inventory'].includes(role) : role === 'procurement'
+  else if (path.startsWith('/vendors')) allowed = read ? ['procurement', 'inventory'].includes(role) : role === 'inventory'
   else if (path.startsWith('/purchase-orders')) {
     const approval = /^\/purchase-orders\/[^/]+\/approval$/.test(path)
     const receiving = /^\/purchase-orders\/[^/]+\/receive$/.test(path)
-    allowed = approval ? false : read ? ['procurement', 'inventory', 'finance'].includes(role) : (receiving ? ['inventory', 'procurement'].includes(role) : role === 'procurement')
+    allowed = approval
+      ? false
+      : read
+        ? ['procurement', 'inventory', 'finance'].includes(role)
+        : receiving
+          ? role === 'inventory'
+          : path === '/purchase-orders' && method === 'POST' && role === 'inventory'
   }
   else if (path.startsWith('/orders')) {
     const invoiceFromOrder = /^\/orders\/[^/]+\/invoice$/.test(path)
