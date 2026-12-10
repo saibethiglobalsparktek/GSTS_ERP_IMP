@@ -15,6 +15,7 @@ export function Payables() {
   const [lines, setLines] = useState<PurchaseOrderLine[]>([])
   const [lineQuantities, setLineQuantities] = useState<Record<string, string>>({})
   const [loadingLines, setLoadingLines] = useState(false)
+  const [loadingPurchaseOrders, setLoadingPurchaseOrders] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -29,8 +30,9 @@ export function Payables() {
   useEffect(() => {
     void Promise.all([api.getVendorInvoices(), api.getPurchaseOrders()]).then(([invoiceRows, poRows]) => {
       setInvoices(invoiceRows)
-      setPurchaseOrders(poRows.filter((po) => ['partially_received', 'received'].includes(po.status)))
+      setPurchaseOrders(poRows.filter((po) => ['partially_received', 'received'].includes(po.status) && Boolean(po.approvedBy)))
     }).catch((err) => setError(err instanceof Error ? err.message : 'Could not load Accounts Payable'))
+      .finally(() => setLoadingPurchaseOrders(false))
   }, [])
 
   useEffect(() => {
@@ -90,13 +92,14 @@ export function Payables() {
 
   return <div>
     <PageHeader title="Accounts Payable" subtitle="Match supplier invoices to approved purchase orders and warehouse receipts, then track payments."
-      actions={<button className="btn btn-primary" type="button" disabled={!purchaseOrders.length} onClick={() => setCreateOpen(true)}><Plus size={16} /> Enter supplier invoice</button>} />
+      actions={<button className="btn btn-primary" type="button" disabled={loadingPurchaseOrders || !purchaseOrders.length} onClick={() => setCreateOpen(true)}><Plus size={16} /> Enter supplier invoice</button>} />
     {error && <div className="workflow-error" role="alert">{error}</div>}
+    {!loadingPurchaseOrders && !purchaseOrders.length && <div className="workflow-notice" role="status">No invoice-ready purchase orders. A PO must be approved and have received quantities before you can enter its supplier invoice.</div>}
     <div className="stats-grid">
       <StatCard label="Supplier invoices" value={invoices.length} />
       <StatCard label="Open payables" value={formatCurrencyPrecise(outstanding)} />
       <StatCard label="Overdue" value={overdue} meta="Unpaid invoices past due" />
-      <StatCard label="Ready to invoice" value={purchaseOrders.length} meta="Received purchase orders" />
+      <StatCard label="Ready to invoice" value={purchaseOrders.length} meta="Approved and received purchase orders" />
     </div>
     <section className="panel">
       <div className="toolbar">

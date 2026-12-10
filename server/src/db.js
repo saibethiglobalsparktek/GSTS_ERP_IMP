@@ -20,9 +20,25 @@ const config = {
 
 export const pool = mysql.createPool(config)
 
+const transientConnectionErrors = new Set([
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'PROTOCOL_CONNECTION_LOST',
+])
+
 export async function query(sql, params) {
-  const [rows] = await pool.execute(sql, params)
-  return rows
+  try {
+    const [rows] = await pool.execute(sql, params)
+    return rows
+  } catch (error) {
+    if (!/^\s*SELECT\b/i.test(sql) || !error.fatal || !transientConnectionErrors.has(error.code)) {
+      throw error
+    }
+
+    const [rows] = await pool.execute(sql, params)
+    return rows
+  }
 }
 
 export async function withConnection(fn) {

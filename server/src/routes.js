@@ -1087,9 +1087,19 @@ router.post(
       org: ORG_ID,
     })
     const invoiceNo = body.invoiceNo || `INV-${3100 + Number(countRows[0].c) + 1}`
-    const subtotal = roundMoney(Number(body.subtotal || body.totalAmount || 0))
-    if (!Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: 'Invoice amount must be greater than zero' })
+    const requestedLines = Array.isArray(body.lines) ? body.lines : []
     const taxRate = salesTaxRatePercent()
+    const resolvedLines = requestedLines.map((line, index) => {
+      const quantity = positiveNumber(line.quantity, 'Line quantity')
+      const unitPrice = Number(line.unitPrice)
+      const discountPct = Number(line.discountPct || 0)
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) throw Object.assign(new Error('Line price cannot be negative'), { status: 400 })
+      if (!Number.isFinite(discountPct) || discountPct < 0 || discountPct > 100) throw Object.assign(new Error('Discount must be between 0 and 100 percent'), { status: 400 })
+      const gross = roundMoney(quantity * unitPrice)
+      return { ...line, lineNo: index + 1, quantity, unitPrice, discountPct, lineTotal: roundMoney(gross * (1 - discountPct / 100)), description: String(line.description || 'Service').slice(0, 255) }
+    })
+    const subtotal = resolvedLines.length ? roundMoney(resolvedLines.reduce((sum, line) => sum + line.lineTotal, 0)) : roundMoney(Number(body.subtotal || body.totalAmount || 0))
+    if (!Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: 'Invoice amount must be greater than zero' })
     const taxAmount = roundMoney(subtotal * taxRate / 100)
     const totalAmount = roundMoney(subtotal + taxAmount)
     const today = new Date().toISOString().slice(0, 10)
@@ -1122,11 +1132,14 @@ router.post(
         { id, org: ORG_ID, invoiceNo, customerId: body.customerId, status, invoiceDate,
           dueDate, subtotal, taxAmount, totalAmount, notes },
       )
-      await connection.execute(
-        `INSERT INTO invoice_lines (id,invoice_id,line_no,description,quantity,unit_price,tax_rate,line_total)
-         VALUES (:id,:invoice,1,:description,1,:price,:taxRate,:total)`,
-        { id: uuid(), invoice: id, description: String(body.description || 'Professional services').slice(0, 255), price: subtotal, taxRate, total: subtotal },
-      )
+      const linesToInsert = resolvedLines.length ? resolvedLines : [{ lineNo: 1, description: String(body.description || 'Professional services').slice(0, 255), quantity: 1, unitPrice: subtotal, lineTotal: subtotal }]
+      for (const line of linesToInsert) {
+        await connection.execute(
+          `INSERT INTO invoice_lines (id,invoice_id,line_no,product_id,description,quantity,unit_price,tax_rate,line_total)
+           VALUES (:id,:invoice,:lineNo,:product,:description,:quantity,:price,:taxRate,:total)`,
+          { id: uuid(), invoice: id, lineNo: line.lineNo, product: line.productId || null, description: line.discountPct ? `${line.description} (Discount ${line.discountPct}%)` : line.description, quantity: line.quantity, price: line.unitPrice, taxRate, total: line.lineTotal },
+        )
+      }
       if (status === 'sent') {
         await connection.execute('UPDATE customers SET lifetime_value=lifetime_value+:amount WHERE id=:id AND org_id=:org', {
           amount: totalAmount, id: body.customerId, org: ORG_ID,

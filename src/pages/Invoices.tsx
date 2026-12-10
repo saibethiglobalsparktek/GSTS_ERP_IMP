@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { ArrowRight, CircleDollarSign, FileText, Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
-import type { Customer, Invoice, InvoiceLine, InvoicePayment, SalesOrder } from '../types'
+import type { Customer, Invoice, InvoiceLine, InvoicePayment, Product, SalesOrder } from '../types'
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 
@@ -18,8 +18,10 @@ export function Invoices() {
   const [rows, setRows] = useState<Invoice[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [orders, setOrders] = useState<SalesOrder[]>([])
+  const [products, setProducts] = useState<Product[]>([])
   const [lines, setLines] = useState<InvoiceLine[]>([])
   const [payments, setPayments] = useState<InvoicePayment[]>([])
+  const [loading, setLoading] = useState(true)
   const [linesLoading, setLinesLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -44,17 +46,22 @@ export function Invoices() {
     description: 'Professional services',
     notes: '',
   })
+  const [invoiceLines, setInvoiceLines] = useState([{ productId: '', description: 'Professional services', quantity: '1', unitPrice: '', discountPct: '0' }])
 
   async function reload() {
-    const [invoiceRows, customerRows, orderRows] = await Promise.all([
+    const [invoiceRows, customerRows, orderRows, productRows] = await Promise.all([
       api.getInvoices(),
       api.getCustomers(),
       api.getOrders(),
+      api.getProducts(),
     ])
     setRows(invoiceRows)
     setCustomers(customerRows)
     setOrders(orderRows)
-    setSelectedId((current) => current ?? invoiceRows[0]?.id ?? null)
+    setProducts(productRows)
+    setSelectedId((current) => current && invoiceRows.some((invoice) => invoice.id === current)
+      ? current
+      : invoiceRows[0]?.id ?? null)
     const active = customerRows.find((customer) => customer.status === 'active') ?? customerRows[0]
     const paymentTerms = active?.paymentTerms || 'Net 30'
     const days = Number(paymentTerms.match(/\d+/)?.[0] || 0)
@@ -71,17 +78,22 @@ export function Invoices() {
         await reload()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load invoices')
+      } finally {
+        setLoading(false)
       }
     })()
   }, [])
 
   useEffect(() => {
+    let active = true
     if (!selectedId) {
       setLines([])
       setPayments([])
       setLinesLoading(false)
-      return
+      return () => { active = false }
     }
+    setLines([])
+    setPayments([])
     setLinesLoading(true)
     ;(async () => {
       try {
@@ -89,15 +101,20 @@ export function Invoices() {
           api.getInvoiceLines(selectedId),
           api.getInvoicePayments(selectedId),
         ])
+        if (!active) return
         setLines(lineRows)
         setPayments(paymentRows)
-      } catch {
+        setError(null)
+      } catch (err) {
+        if (!active) return
         setLines([])
         setPayments([])
+        setError(err instanceof Error ? err.message : 'Could not load invoice details')
       } finally {
-        setLinesLoading(false)
+        if (active) setLinesLoading(false)
       }
     })()
+    return () => { active = false }
   }, [selectedId])
 
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
@@ -125,8 +142,33 @@ export function Invoices() {
   }, [rows, query, status])
 
   const selected = rows.find((invoice) => invoice.id === selectedId) ?? filtered[0]
+  useEffect(() => {
+    if (!filtered.some((invoice) => invoice.id === selectedId)) {
+      setSelectedId(filtered[0]?.id ?? null)
+    }
+  }, [filtered, selectedId])
   const outstanding = rows.reduce((s, i) => s + i.balanceDue, 0)
   const overdue = rows.filter((i) => i.status === 'overdue').length
+  const draftSubtotal = invoiceLines.reduce((sum, line) => {
+    const lineTotal = Number(line.quantity || 0) * Number(line.unitPrice || 0) * (1 - Number(line.discountPct || 0) / 100)
+    return sum + (Number.isFinite(lineTotal) ? lineTotal : 0)
+  }, 0)
+  const hasInvalidInvoiceLines = invoiceLines.some((line) => {
+    if (!line.productId && !line.description.trim()) return false
+    const quantity = Number(line.quantity)
+    const unitPrice = Number(line.unitPrice)
+    const discount = Number(line.discountPct)
+    return !Number.isFinite(quantity) || quantity <= 0
+      || !Number.isFinite(unitPrice) || unitPrice < 0
+      || !Number.isFinite(discount) || discount < 0 || discount > 100
+  })
+  const validInvoiceDates = Boolean(form.invoiceDate && form.dueDate && form.dueDate >= form.invoiceDate)
+  const draftTax = draftSubtotal * 0.08
+  const canSubmitInvoice = createMode === 'from_order'
+    ? Boolean(orderId)
+    : editing
+      ? Boolean(form.customerId && validInvoiceDates && Number.isFinite(Number(form.totalAmount)) && Number(form.totalAmount) > 0)
+      : Boolean(form.customerId && validInvoiceDates && draftSubtotal > 0 && !hasInvalidInvoiceLines)
 
   function resetCreateForm() {
     const active = activeCustomers[0] ?? customers[0]
@@ -142,16 +184,21 @@ export function Invoices() {
       description: 'Professional services',
       notes: '',
     })
+    setInvoiceLines([{ productId: '', description: 'Professional services', quantity: '1', unitPrice: '', discountPct: '0' }])
   }
 
   function openCreate() {
     resetCreateForm()
+    setError(null)
+    setNotice('')
     setOpen(true)
   }
 
   function openEdit(invoice: Invoice) {
     setEditing(true)
     setCreateMode('standalone')
+    setError(null)
+    setNotice('')
     setForm({
       customerId: invoice.customerId,
       invoiceDate: String(invoice.invoiceDate).slice(0, 10),
@@ -167,7 +214,15 @@ export function Invoices() {
 
   async function createInvoice(asDraft: boolean) {
     if (saving) return
+    if (!canSubmitInvoice) {
+      setError(createMode === 'from_order'
+        ? 'Select a shipped order to bill.'
+        : 'Choose a customer, enter valid invoice dates, and check the amount and line items.')
+      return
+    }
     setSaving(true)
+    setError(null)
+    setNotice('')
     try {
       if (createMode === 'from_order') {
         if (!orderId) throw new Error('Select a shipped order to bill')
@@ -197,6 +252,7 @@ export function Invoices() {
           description: form.description,
           notes: form.notes,
           asDraft,
+          lines: invoiceLines.filter((line) => line.productId || line.description.trim()).map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice || 0), discountPct: Number(line.discountPct || 0) })),
         })
         setRows((prev) => [created, ...prev])
         setSelectedId(created.id)
@@ -214,24 +270,35 @@ export function Invoices() {
 
   async function recordPayment() {
     if (!paymentInvoice || saving) return
+    const amount = Number(paymentAmount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > paymentInvoice.balanceDue || !paymentDate) {
+      setError('Enter a valid payment amount and date. The amount cannot exceed the remaining balance.')
+      return
+    }
     setSaving(true)
+    setError(null)
+    setNotice('')
     try {
       const updated = await api.payInvoice(paymentInvoice.id, {
-        amount: Number(paymentAmount),
+        amount,
         method: paymentMethod,
         reference: paymentReference,
         paymentDate,
       })
       setRows((prev) => prev.map((inv) => (inv.id === paymentInvoice.id ? updated : inv)))
-      if (selectedId === paymentInvoice.id) {
-        setPayments(await api.getInvoicePayments(paymentInvoice.id))
-      }
       setPaymentInvoice(null)
       setPaymentAmount('')
       setPaymentReference('')
       setPaymentDate(dateInputValue(0))
       setError(null)
       setNotice(`Payment recorded on ${updated.invoiceNo}.`)
+      if (selectedId === paymentInvoice.id) {
+        try {
+          setPayments(await api.getInvoicePayments(paymentInvoice.id))
+        } catch (err) {
+          setError(`Payment recorded, but payment history could not be refreshed: ${err instanceof Error ? err.message : 'Unknown error'}`)
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to record payment')
     } finally {
@@ -240,6 +307,10 @@ export function Invoices() {
   }
 
   async function issueInvoice(invoice: Invoice) {
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    setNotice('')
     try {
       const updated = await api.issueInvoice(invoice.id)
       setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)))
@@ -247,11 +318,17 @@ export function Invoices() {
       setNotice(`Invoice ${updated.invoiceNo} issued.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to issue invoice')
+    } finally {
+      setSaving(false)
     }
   }
 
   async function voidInvoice(invoice: Invoice) {
     if (!window.confirm(`Void invoice ${invoice.invoiceNo}? This cannot be undone.`)) return
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    setNotice('')
     try {
       const updated = await api.voidInvoice(invoice.id)
       setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)))
@@ -259,6 +336,8 @@ export function Invoices() {
       setNotice(`Invoice ${updated.invoiceNo} voided.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to void invoice')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -271,35 +350,46 @@ export function Invoices() {
           canManageInvoices ? (
             <button className="btn btn-primary" type="button" onClick={openCreate}>
               <Plus size={16} />
-              New invoice
+              Create invoice
             </button>
           ) : undefined
         }
       />
 
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-      {notice ? <p style={{ color: 'var(--ok)' }}>{notice}</p> : null}
+      <section className="crm-pipeline-banner" aria-label="Invoice workflow">
+        <div className="crm-banner-intro">
+          <span className="crm-banner-icon"><FileText size={18} /></span>
+          <span><strong>Accounts receivable · Invoice workflow</strong><small>Bill shipped orders or create an invoice, issue it, then track payments to closure.</small></span>
+        </div>
+        <div className="crm-pipeline" aria-label="Draft, issued, payment, paid or overdue">
+          <span>Draft</span><ArrowRight size={14} /><span>Issue</span><ArrowRight size={14} /><span>Collect payment</span><ArrowRight size={14} /><span className="crm-outcomes">Paid / overdue</span>
+        </div>
+      </section>
 
-      <div className="stats-grid">
+      {error && !open && !paymentInvoice ? <div className="workflow-error" role="alert">{error}</div> : null}
+      {notice ? <div className="workflow-notice" role="status">{notice}</div> : null}
+
+      <div className="stats-grid invoice-stat-grid">
         <StatCard label="Invoices" value={rows.length} />
         <StatCard label="Outstanding" value={formatCurrencyPrecise(outstanding)} />
         <StatCard label="Overdue" value={overdue} />
         <StatCard label="Paid" value={rows.filter((i) => i.status === 'paid').length} />
       </div>
 
-      <div className="grid-2">
+      <div className="grid-2 invoice-workspace">
         <section className="panel">
-          <div className="toolbar">
+          <div className="toolbar lead-toolbar invoice-toolbar">
             <label className="field">
               <Search size={15} />
               <input
+                aria-label="Search invoices"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search invoices, customers, or orders"
               />
             </label>
             <label className="field">
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <select aria-label="Filter invoices by status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="all">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="sent">Sent</option>
@@ -316,9 +406,8 @@ export function Invoices() {
                 <tr>
                   <th>Invoice</th>
                   <th>Customer</th>
-                  <th>Order</th>
-                  <th>Due date</th>
-                  <th>Balance</th>
+                  <th>Due</th>
+                  <th>Balance due</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -327,14 +416,14 @@ export function Invoices() {
                   <tr
                     key={inv.id}
                     onClick={() => setSelectedId(inv.id)}
+                    aria-selected={selected?.id === inv.id}
                     style={{
                       cursor: 'pointer',
                       background: selected?.id === inv.id ? 'rgba(216,239,233,0.45)' : undefined,
                     }}
                   >
-                    <td className="mono">{inv.invoiceNo}</td>
+                    <td><strong className="mono">{inv.invoiceNo}</strong>{inv.orderNo ? <div className="muted">Order {inv.orderNo}</div> : null}</td>
                     <td>{inv.customerName}</td>
-                    <td className="mono">{inv.orderNo ?? '—'}</td>
                     <td>{formatDate(inv.dueDate)}</td>
                     <td>{formatCurrencyPrecise(inv.balanceDue)}</td>
                     <td>
@@ -344,91 +433,62 @@ export function Invoices() {
                 ))}
               </tbody>
             </table>
-            {!filtered.length && <div className="empty">No invoices match this view.</div>}
+            {!filtered.length && <div className="empty">{loading ? 'Loading invoices…' : rows.length ? 'No invoices match these filters.' : 'No invoices yet. Create one or bill a shipped sales order.'}</div>}
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel invoice-detail">
           <div className="panel-header">
             <h2>{selected ? selected.invoiceNo : 'Invoice detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {canManageInvoices && selected?.status === 'draft' ? (
-              <button className="btn btn-secondary" type="button" onClick={() => openEdit(selected)}>
-                Edit draft
-              </button>
-            ) : null}
-            {canManageInvoices && selected?.status === 'draft' ? (
-              <button className="btn btn-primary" type="button" onClick={() => void issueInvoice(selected)}>
-                Issue invoice
-              </button>
-            ) : null}
-            {canManageInvoices && selected && ['sent', 'partial', 'overdue'].includes(selected.status) ? (
-              <button
-                className="btn btn-secondary"
-                type="button"
-                onClick={() => {
+            {selected ? <div className="invoice-actions">
+              {canManageInvoices && selected.status === 'draft' ? (
+                <>
+                  <button className="btn btn-secondary" type="button" disabled={saving} onClick={() => openEdit(selected)}>Edit draft</button>
+                  <button className="btn btn-primary" type="button" disabled={saving} onClick={() => void issueInvoice(selected)}>{saving ? 'Issuing…' : 'Issue invoice'}</button>
+                </>
+              ) : null}
+              {canManageInvoices && ['sent', 'partial', 'overdue'].includes(selected.status) ? (
+                <button className="btn btn-primary" type="button" disabled={saving} onClick={() => {
+                  setError(null)
                   setPaymentInvoice(selected)
                   setPaymentAmount(String(selected.balanceDue))
                   setPaymentDate(dateInputValue(0))
-                }}
-              >
-                Add payment
-              </button>
-            ) : null}
-            {canManageInvoices && selected && ['draft', 'sent', 'overdue'].includes(selected.status) && selected.amountPaid === 0 ? (
-              <button className="btn btn-secondary" type="button" onClick={() => void voidInvoice(selected)}>
-                Void invoice
-              </button>
-            ) : null}
+                }}>
+                  <CircleDollarSign size={15} /> Record payment
+                </button>
+              ) : null}
+              {canManageInvoices && ['draft', 'sent', 'overdue'].includes(selected.status) && selected.amountPaid === 0 ? (
+                <button className="btn btn-secondary" type="button" disabled={saving} onClick={() => void voidInvoice(selected)}>{saving ? 'Updating…' : 'Void'}</button>
+              ) : null}
+            </div> : null}
           </div>
           {selected ? (
-            <div className="stack" style={{ padding: '1rem 1.05rem' }}>
-              <div>
-                <div className="muted">Customer</div>
-                <strong>{selected.customerName}</strong>
+            <div className="stack invoice-detail-body">
+              <div className="lead-profile-intro">
+                <span className="lead-avatar"><FileText size={20} /></span>
+                <div><strong>{selected.customerName}</strong><span>{selected.invoiceNo}{selected.orderNo ? ` · Order ${selected.orderNo}` : ' · Standalone invoice'}</span></div>
               </div>
-              <div className="form-grid">
-                <div>
-                  <div className="muted">Invoice date</div>
-                  <div>{formatDate(selected.invoiceDate)}</div>
-                </div>
-                <div>
-                  <div className="muted">Due date</div>
-                  <div>{formatDate(selected.dueDate)}</div>
-                </div>
-                <div>
-                  <div className="muted">Order</div>
-                  <div className="mono">{selected.orderNo ?? '—'}</div>
-                </div>
-                <div>
-                  <div className="muted">Paid</div>
-                  <div>{formatCurrencyPrecise(selected.amountPaid)}</div>
-                </div>
-                <div>
-                  <div className="muted">Subtotal</div>
-                  <div>{formatCurrencyPrecise(selected.subtotal)}</div>
-                </div>
-                <div>
-                  <div className="muted">Tax</div>
-                  <div>{formatCurrencyPrecise(selected.taxAmount)}</div>
-                </div>
-                <div>
-                  <div className="muted">Total</div>
-                  <div>{formatCurrencyPrecise(selected.totalAmount)}</div>
-                </div>
-                <div>
-                  <div className="muted">Balance due</div>
-                  <div>{formatCurrencyPrecise(selected.balanceDue)}</div>
-                </div>
+              <div className="lead-contact-grid">
+                <div><small>Invoice date</small><span>{formatDate(selected.invoiceDate)}</span></div>
+                <div><small>Due date</small><span>{formatDate(selected.dueDate)}</span></div>
+                <div><small>Linked sales order</small><span className="mono">{selected.orderNo || 'Standalone'}</span></div>
+                <div><small>Payment status</small><span><StatusBadge value={selected.status} /></span></div>
+              </div>
+              <div className="invoice-amount-summary">
+                <div><small>Subtotal</small><strong>{formatCurrencyPrecise(selected.subtotal)}</strong></div>
+                <div><small>Tax</small><strong>{formatCurrencyPrecise(selected.taxAmount)}</strong></div>
+                <div><small>Total</small><strong>{formatCurrencyPrecise(selected.totalAmount)}</strong></div>
+                <div><small>Paid</small><strong>{formatCurrencyPrecise(selected.amountPaid)}</strong></div>
+                <div className="invoice-balance"><small>Balance due</small><strong>{formatCurrencyPrecise(selected.balanceDue)}</strong></div>
               </div>
               {selected.notes ? (
-                <div>
-                  <div className="muted">Notes</div>
-                  <div>{selected.notes}</div>
-                </div>
+                <div className="invoice-note"><small>Notes</small><div>{selected.notes}</div></div>
               ) : null}
 
-              <div className="table-wrap">
+              <div className="invoice-detail-section">
+                <h3>Line items</h3>
+                <div className="table-wrap">
                 <table className="data">
                   <thead>
                     <tr>
@@ -458,15 +518,16 @@ export function Invoices() {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={6}>No line items.</td>
+                        <td colSpan={6}>No line items recorded.</td>
                       </tr>
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
-              <div>
-                <div className="muted" style={{ marginBottom: '0.5rem' }}>Payments</div>
+              <div className="invoice-detail-section">
+                <h3>Payment history</h3>
                 <div className="table-wrap">
                   <table className="data">
                     <thead>
@@ -479,7 +540,9 @@ export function Invoices() {
                       </tr>
                     </thead>
                     <tbody>
-                      {payments.length ? (
+                      {linesLoading ? (
+                        <tr><td colSpan={5}>Loading payments…</td></tr>
+                      ) : payments.length ? (
                         payments.map((payment) => (
                           <tr key={payment.id}>
                             <td className="mono">{payment.paymentNo}</td>
@@ -500,7 +563,7 @@ export function Invoices() {
               </div>
             </div>
           ) : (
-            <div className="empty">Select an invoice to view details.</div>
+            <div className="empty">{loading ? 'Loading invoices…' : 'Select an invoice to view its balance and payment history.'}</div>
           )}
         </section>
       </div>
@@ -508,21 +571,24 @@ export function Invoices() {
       {canManageInvoices && (
         <Modal
           title={editing ? 'Edit draft invoice' : 'Create invoice'}
+          description={editing ? 'Update the draft total and terms before issuing it.' : 'Bill a shipped order or build a standalone invoice.'}
           open={open}
           onClose={() => {
-            setOpen(false)
-            setEditing(false)
+            if (!saving) {
+              setOpen(false)
+              setEditing(false)
+            }
           }}
           footer={
             <>
-              <button className="btn btn-secondary" type="button" onClick={() => { setOpen(false); setEditing(false) }}>
+              <button className="btn btn-secondary" type="button" disabled={saving} onClick={() => { setOpen(false); setEditing(false) }}>
                 Cancel
               </button>
               {!editing && createMode === 'standalone' ? (
                 <button
                   className="btn btn-secondary"
                   type="button"
-                  disabled={saving || !form.customerId || Number(form.totalAmount) <= 0}
+                  disabled={saving || !canSubmitInvoice}
                   onClick={() => void createInvoice(true)}
                 >
                   {saving ? 'Saving…' : 'Save as draft'}
@@ -531,10 +597,7 @@ export function Invoices() {
               <button
                 className="btn btn-primary"
                 type="button"
-                disabled={
-                  saving
-                  || (createMode === 'from_order' ? !orderId : !form.customerId || Number(form.totalAmount) <= 0)
-                }
+                disabled={saving || !canSubmitInvoice}
                 onClick={() => void createInvoice(false)}
               >
                 {saving
@@ -548,6 +611,7 @@ export function Invoices() {
             </>
           }
         >
+          {error && open ? <div className="workflow-error" role="alert">{error}</div> : null}
           {!editing ? (
             <div className="form-row" style={{ marginBottom: '0.75rem' }}>
               <label>Create from</label>
@@ -560,8 +624,15 @@ export function Invoices() {
                 }}
               >
                 <option value="standalone">Standalone invoice</option>
-                <option value="from_order">Shipped sales order</option>
+                <option value="from_order" disabled={!billableOrders.length}>Shipped sales order{billableOrders.length ? '' : ' (none available)'}</option>
               </select>
+              <small className="muted">
+                {createMode === 'standalone'
+                  ? 'Use this to create a new invoice directly. Choose a customer, add products or services, quantity, price, and discount.'
+                  : billableOrders.length
+                    ? 'Use this to invoice an order that has already shipped or been delivered.'
+                    : 'There are no shipped or delivered orders waiting to be invoiced. Choose Standalone invoice.'}
+              </small>
             </div>
           ) : null}
 
@@ -587,6 +658,7 @@ export function Invoices() {
               <div className="form-row">
                 <label>Customer</label>
                 <select
+                  required
                   value={form.customerId}
                   onChange={(e) => {
                     const customerId = e.target.value
@@ -595,6 +667,7 @@ export function Invoices() {
                     setForm({ ...form, customerId, dueDate: dateInputValue(days) })
                   }}
                 >
+                  <option value="">Select an active customer</option>
                   {activeCustomers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · available credit {formatCurrencyPrecise(c.availableCredit)}
@@ -616,6 +689,7 @@ export function Invoices() {
                 <label>Invoice date</label>
                 <input
                   type="date"
+                  required
                   value={form.invoiceDate}
                   onChange={(e) => setForm({ ...form, invoiceDate: e.target.value })}
                 />
@@ -624,24 +698,41 @@ export function Invoices() {
                 <label>Due date</label>
                 <input
                   type="date"
+                  min={form.invoiceDate}
                   value={form.dueDate}
                   onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                 />
               </div>
-              <div className="form-row">
-                <label>Description</label>
-                <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-              </div>
-              <div className="form-row">
-                <label>Subtotal</label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={form.totalAmount}
-                  onChange={(e) => setForm({ ...form, totalAmount: e.target.value })}
-                />
-              </div>
+              {editing ? (
+                <>
+                  <div className="form-row">
+                    <label>Subtotal before tax</label>
+                    <input type="number" min="0.01" step="0.01" required value={form.totalAmount} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} />
+                  </div>
+                  <div className="form-row">
+                    <label>Invoice description</label>
+                    <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                  </div>
+                </>
+              ) : (
+                <div className="invoice-line-editor">
+                  <div className="invoice-line-heading"><h3>Products and services</h3><button className="btn btn-secondary" type="button" onClick={() => setInvoiceLines([...invoiceLines, { productId: '', description: 'Service', quantity: '1', unitPrice: '', discountPct: '0' }])}>Add line</button></div>
+                  {invoiceLines.map((line, index) => <div className="invoice-line-row" key={index}>
+                    <div className="form-row"><label>Product or service</label><select value={line.productId} onChange={(e) => { const product = products.find((p) => p.id === e.target.value); const next = [...invoiceLines]; next[index] = { ...line, productId: e.target.value, description: product?.name || line.description, unitPrice: product ? String(product.listPrice) : line.unitPrice }; setInvoiceLines(next) }}><option value="">Custom service</option>{products.map((p) => <option key={p.id} value={p.id}>{p.sku} — {p.name}</option>)}</select></div>
+                    <div className="form-row"><label>Description</label><input value={line.description} onChange={(e) => { const next = [...invoiceLines]; next[index] = { ...line, description: e.target.value }; setInvoiceLines(next) }} /></div>
+                    <div className="form-row"><label>Quantity</label><input type="number" min="0.001" step="0.001" value={line.quantity} onChange={(e) => { const next = [...invoiceLines]; next[index] = { ...line, quantity: e.target.value }; setInvoiceLines(next) }} /></div>
+                    <div className="form-row"><label>Unit price</label><input type="number" min="0" step="0.01" value={line.unitPrice} onChange={(e) => { const next = [...invoiceLines]; next[index] = { ...line, unitPrice: e.target.value }; setInvoiceLines(next) }} /></div>
+                    <div className="form-row"><label>Discount %</label><input type="number" min="0" max="100" step="0.01" value={line.discountPct} onChange={(e) => { const next = [...invoiceLines]; next[index] = { ...line, discountPct: e.target.value }; setInvoiceLines(next) }} /></div>
+                    {invoiceLines.length > 1 ? <button className="btn btn-secondary invoice-remove-line" type="button" onClick={() => setInvoiceLines(invoiceLines.filter((_, i) => i !== index))}>Remove</button> : null}
+                  </div>)}
+                  {hasInvalidInvoiceLines ? <small className="invoice-validation">Check each line: quantity must be positive, price cannot be negative, and discount must be 0–100%.</small> : null}
+                  <div className="invoice-totals-preview">
+                    <span>Subtotal <strong>{formatCurrencyPrecise(draftSubtotal)}</strong></span>
+                    <span>Tax (8%) <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
+                    <span>Total <strong>{formatCurrencyPrecise(draftSubtotal + draftTax)}</strong></span>
+                  </div>
+                </div>
+              )}
               <div className="form-row">
                 <label>Notes</label>
                 <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" />
@@ -654,16 +745,16 @@ export function Invoices() {
       <Modal
         title={`Record payment${paymentInvoice ? ` · ${paymentInvoice.invoiceNo}` : ''}`}
         open={Boolean(paymentInvoice)}
-        onClose={() => setPaymentInvoice(null)}
+        onClose={() => { if (!saving) setPaymentInvoice(null) }}
         footer={
           <>
-            <button className="btn btn-secondary" type="button" onClick={() => setPaymentInvoice(null)}>
+            <button className="btn btn-secondary" type="button" disabled={saving} onClick={() => setPaymentInvoice(null)}>
               Cancel
             </button>
             <button
               className="btn btn-primary"
               type="button"
-              disabled={saving || Number(paymentAmount) <= 0}
+              disabled={saving || !paymentInvoice || !Number.isFinite(Number(paymentAmount)) || Number(paymentAmount) <= 0 || Number(paymentAmount) > paymentInvoice.balanceDue || !paymentDate}
               onClick={() => void recordPayment()}
             >
               {saving ? 'Saving…' : 'Save payment'}
@@ -671,6 +762,7 @@ export function Invoices() {
           </>
         }
       >
+        {error && paymentInvoice ? <div className="workflow-error" role="alert">{error}</div> : null}
         <div className="form-grid">
           <div className="form-row">
             <label>Remaining balance</label>
@@ -683,13 +775,15 @@ export function Invoices() {
               min="0.01"
               step="0.01"
               max={paymentInvoice?.balanceDue}
+              required
               value={paymentAmount}
               onChange={(event) => setPaymentAmount(event.target.value)}
             />
+            {paymentInvoice && Number(paymentAmount) > paymentInvoice.balanceDue ? <small className="invoice-validation">Payment cannot exceed the remaining balance.</small> : null}
           </div>
           <div className="form-row">
             <label>Payment date</label>
-            <input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} />
+            <input type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} />
           </div>
           <div className="form-row">
             <label>Method</label>

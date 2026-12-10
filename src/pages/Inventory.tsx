@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { ArrowRight, CreditCard, FileText, Plus, Search } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -11,7 +12,9 @@ import { useAuth } from '../auth/AuthGate'
 
 export function Inventory() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const canManageStock = user.role === 'admin' || user.role === 'inventory'
+  const canManageBilling = user.role === 'admin' || user.role === 'finance'
   const [items, setItems] = useState<Product[]>([])
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -116,6 +119,41 @@ export function Inventory() {
         <StatCard label="On-hand value" value={formatCurrencyPrecise(value)} />
         <StatCard label="Warehouses" value={warehouses.length} />
       </div>
+
+      <section className="panel" style={{ marginBottom: '1rem' }}>
+        <div className="panel-header">
+          <div>
+            <h2>Invoice & payment workspace</h2>
+            <span className="muted">Move inventory products and services through billing, collection, and reconciliation.</span>
+          </div>
+          {canManageBilling ? (
+            <button className="btn btn-primary" type="button" onClick={() => navigate('/invoices')}>
+              Open invoice management <ArrowRight size={16} />
+            </button>
+          ) : null}
+        </div>
+        <div className="form-grid" style={{ padding: '1rem 1.05rem' }}>
+          <div className="panel" style={{ margin: 0, background: 'var(--surface-muted)' }}>
+            <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
+              <FileText size={20} />
+              <div>
+                <strong>Invoice creation & management</strong>
+                <p className="muted" style={{ margin: '0.35rem 0 0' }}>Select a customer, bill products or services, set dates, review totals and tax, then issue or edit drafts.</p>
+              </div>
+            </div>
+          </div>
+          <div className="panel" style={{ margin: 0, background: 'var(--surface-muted)' }}>
+            <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
+              <CreditCard size={20} />
+              <div>
+                <strong>Payment management & tracking</strong>
+                <p className="muted" style={{ margin: '0.35rem 0 0' }}>Record full or partial payments, payment date and method, and monitor paid, unpaid, and outstanding balances.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        {!canManageBilling ? <small className="muted" style={{ display: 'block', padding: '0 1.05rem 1rem' }}>Finance access is required to create invoices or record customer payments.</small> : null}
+      </section>
 
       <section className="panel">
         <div className="toolbar">

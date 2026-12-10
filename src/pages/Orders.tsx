@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { ArrowRight, Boxes, Plus, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -19,6 +19,8 @@ export function Orders() {
   const [products, setProducts] = useState<Product[]>([])
   const [invoicedOrderNos, setInvoicedOrderNos] = useState<string[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyAction, setBusyAction] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -47,26 +49,35 @@ export function Orders() {
         setOrderLines([{ productId: firstStockProduct, quantity: '1' }])
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load orders')
+      } finally {
+        setLoading(false)
       }
     })()
   }, [])
 
   useEffect(() => {
+    let active = true
     if (!selectedId) {
       setLines([])
       setLinesLoading(false)
-      return
+      return () => { active = false }
     }
+    setLines([])
     setLinesLoading(true)
     ;(async () => {
       try {
-        setLines(await api.getOrderLines(selectedId))
-      } catch {
-        setLines([])
+        const orderLines = await api.getOrderLines(selectedId)
+        if (active) setLines(orderLines)
+      } catch (err) {
+        if (active) {
+          setLines([])
+          setError(err instanceof Error ? err.message : 'Could not load order items')
+        }
       } finally {
-        setLinesLoading(false)
+        if (active) setLinesLoading(false)
       }
     })()
+    return () => { active = false }
   }, [selectedId])
 
   const filtered = useMemo(() => {
@@ -82,6 +93,11 @@ export function Orders() {
   }, [orders, query, status])
 
   const selected = orders.find((o) => o.id === selectedId) ?? filtered[0]
+  useEffect(() => {
+    if (!filtered.some((order) => order.id === selectedId)) {
+      setSelectedId(filtered[0]?.id ?? null)
+    }
+  }, [filtered, selectedId])
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
   const [creatingOrder, setCreatingOrder] = useState(false)
@@ -107,25 +123,38 @@ export function Orders() {
   }
 
   async function changeOrderStatus(action: 'confirm' | 'ship' | 'cancel') {
-    if (!selected) return
+    if (!selected || busyAction) return
     if (action === 'cancel' && !window.confirm(`Cancel order ${selected.orderNo}? Reserved stock will be released.`)) return
+    setBusyAction(true)
+    setError(null)
+    setNotice('')
     try {
       const updated = action === 'confirm'
         ? await api.confirmOrder(selected.id)
         : action === 'ship' ? await api.shipOrder(selected.id) : await api.cancelOrder(selected.id)
       setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
-      setError(null)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update order') }
+      setNotice(`Order ${updated.orderNo} ${action === 'confirm' ? 'confirmed' : action === 'ship' ? 'shipped' : 'cancelled'}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update order')
+    } finally {
+      setBusyAction(false)
+    }
   }
 
   async function createInvoice() {
-    if (!selected) return
+    if (!selected || busyAction) return
+    setBusyAction(true)
+    setError(null)
+    setNotice('')
     try {
       const invoice = await api.invoiceOrder(selected.id)
       if (invoice.orderNo) setInvoicedOrderNos((numbers) => [...numbers, invoice.orderNo!])
       setNotice(`Invoice ${invoice.invoiceNo} created.`)
-      setError(null)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create invoice') }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create invoice')
+    } finally {
+      setBusyAction(false)
+    }
   }
 
   return (
@@ -133,18 +162,28 @@ export function Orders() {
       <PageHeader
         title="Order management"
         subtitle="Create customer orders and track fulfillment from confirmation to delivery."
-        actions={canManageOrders ?
-          <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>
+        actions={canManageOrders ? (
+        <button className="btn btn-primary" type="button" onClick={() => { setError(null); setOpen(true) }}>
             <Plus size={16} />
             New order
           </button>
-        : undefined}
+        ) : undefined}
       />
 
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-      {notice && <p style={{ color: 'var(--ok)' }}>{notice}</p>}
+      <section className="crm-pipeline-banner" aria-label="Sales order workflow">
+        <div className="crm-banner-intro">
+        <span className="crm-banner-icon"><Boxes size={18} /></span>
+        <span><strong>Order management · Fulfillment</strong><small>Confirm orders to reserve stock, ship items, and invoice completed deliveries.</small></span>
+        </div>
+        <div className="crm-pipeline" aria-label="Draft, fulfillment, shipment, invoice">
+        <span>Draft</span><ArrowRight size={14} /><span>Fulfill</span><ArrowRight size={14} /><span>Ship</span><ArrowRight size={14} /><span className="crm-outcomes">Invoice</span>
+        </div>
+      </section>
 
-      <div className="stats-grid">
+      {error ? <div className="workflow-error" role="alert">{error}</div> : null}
+      {notice ? <div className="workflow-notice" role="status">{notice}</div> : null}
+
+      <div className="stats-grid order-stat-grid">
         <StatCard label="Orders" value={orders.length} />
         <StatCard
           label="In fulfillment"
@@ -161,25 +200,28 @@ export function Orders() {
         />
       </div>
 
-      <div className="grid-2">
+      <div className="grid-2 order-workspace">
         <section className="panel">
-          <div className="toolbar">
+          <div className="toolbar lead-toolbar order-toolbar">
             <label className="field">
               <Search size={15} />
               <input
+                aria-label="Search orders"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search orders"
               />
             </label>
             <label className="field">
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <select aria-label="Filter orders by status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="all">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="confirmed">Confirmed</option>
                 <option value="picking">Picking</option>
                 <option value="shipped">Shipped</option>
                 <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="closed">Closed</option>
               </select>
             </label>
           </div>
@@ -199,6 +241,7 @@ export function Orders() {
                   <tr
                     key={o.id}
                     onClick={() => setSelectedId(o.id)}
+                    aria-selected={selected?.id === o.id}
                     style={{
                       cursor: 'pointer',
                       background: selected?.id === o.id ? 'rgba(216,239,233,0.45)' : undefined,
@@ -213,6 +256,7 @@ export function Orders() {
                     <td>{formatCurrencyPrecise(o.totalAmount)}</td>
                   </tr>
                 ))}
+                {!filtered.length && <tr><td colSpan={5} className="empty">{loading ? 'Loading orders…' : orders.length ? 'No orders match these filters.' : 'No orders yet. Create a draft to start fulfillment.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -222,36 +266,28 @@ export function Orders() {
           <div className="panel-header">
             <h2>{selected ? selected.orderNo : 'Order detail'}</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {canManageOrders && selected?.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')} disabled={linesLoading || lines.length === 0}>Confirm and reserve</button> : null}
-            {canManageOrders && selected && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" onClick={() => void changeOrderStatus('ship')}>Ship order</button> : null}
-            {canManageOrders && selected && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
-            {canManageOrders && selected && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-secondary" type="button" onClick={() => void createInvoice()}>Create invoice</button> : null}
+            {selected ? <div className="order-actions">
+              {canManageOrders && selected.status === 'draft' ? <button className="btn btn-secondary" type="button" onClick={() => void changeOrderStatus('confirm')} disabled={busyAction || linesLoading || lines.length === 0}>{busyAction ? 'Updating…' : 'Confirm and reserve'}</button> : null}
+              {canManageOrders && ['confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-primary" type="button" disabled={busyAction} onClick={() => void changeOrderStatus('ship')}>{busyAction ? 'Updating…' : 'Ship order'}</button> : null}
+              {canManageOrders && ['draft', 'confirmed', 'picking'].includes(selected.status) ? <button className="btn btn-secondary" type="button" disabled={busyAction} onClick={() => void changeOrderStatus('cancel')}>Cancel order</button> : null}
+              {canManageOrders && ['shipped', 'delivered'].includes(selected.status) && !invoicedOrderNos.includes(selected.orderNo) ? <button className="btn btn-primary" type="button" disabled={busyAction} onClick={() => void createInvoice()}>{busyAction ? 'Creating…' : 'Create invoice'}</button> : null}
+            </div> : null}
           </div>
           {selected ? (
-            <div className="stack" style={{ padding: '1rem 1.05rem' }}>
-              <div>
-                <div className="muted">Customer</div>
-                <strong>{selected.customerName}</strong>
+            <div className="stack order-detail-body">
+              <div className="lead-profile-intro">
+                <span className="lead-avatar"><Boxes size={20} /></span>
+                <div><strong>{selected.customerName}</strong><span>{selected.orderNo} · {selected.warehouse}</span></div>
               </div>
-              <div className="form-grid">
-                <div>
-                  <div className="muted">Order date</div>
-                  <div>{formatDate(selected.orderDate)}</div>
-                </div>
-                <div>
-                  <div className="muted">Requested</div>
-                  <div>{formatDate(selected.requestedDate)}</div>
-                </div>
-                <div>
-                  <div className="muted">Warehouse</div>
-                  <div className="mono">{selected.warehouse}</div>
-                </div>
-                <div>
-                  <div className="muted">Sales rep</div>
-                  <div>{selected.salesRep}</div>
-                </div>
+              <div className="lead-contact-grid">
+                <div><small>Order date</small><span>{formatDate(selected.orderDate)}</span></div>
+                <div><small>Requested date</small><span>{formatDate(selected.requestedDate)}</span></div>
+                <div><small>Warehouse</small><span className="mono">{selected.warehouse}</span></div>
+                <div><small>Sales representative</small><span>{selected.salesRep || 'Not assigned'}</span></div>
               </div>
-              <div className="table-wrap">
+              <div className="order-items">
+                <h3>Order items</h3>
+                <div className="table-wrap">
                 <table className="data">
                   <thead>
                     <tr>
@@ -264,22 +300,10 @@ export function Orders() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(lines.length
-                      ? lines
-                      : [
-                          {
-                            id: 'placeholder',
-                            orderId: selected.id,
-                            lineNo: 1,
-                            sku: '—',
-                            productName: 'No line items yet',
-                            quantity: selected.lineCount,
-                            qtyShipped: 0,
-                            unitPrice: selected.subtotal,
-                            lineTotal: selected.subtotal,
-                          },
-                        ]
-                    ).map((l) => (
+                    {linesLoading ? (
+                      <tr><td colSpan={6}>Loading order items…</td></tr>
+                    ) : lines.length ? (
+                      lines.map((l) => (
                       <tr key={l.id}>
                         <td>{l.lineNo}</td>
                         <td className="mono">{l.sku}</td>
@@ -288,18 +312,22 @@ export function Orders() {
                         <td>{formatCurrencyPrecise(l.unitPrice)}</td>
                         <td>{formatCurrencyPrecise(l.lineTotal)}</td>
                       </tr>
-                    ))}
+                      ))
+                    ) : (
+                      <tr><td colSpan={6}>No order items recorded.</td></tr>
+                    )}
                   </tbody>
                 </table>
-              </div>
+                </div>
               {selected.status === 'draft' && !linesLoading && lines.length === 0 && <p className="workflow-error">This draft has no order items, so it cannot be confirmed. Cancel this draft and create a new order with at least one product.</p>}
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="muted">Tax + shipping included</span>
+              </div>
+              <div className="order-total">
+                <span>Subtotal {formatCurrencyPrecise(selected.subtotal)} · Tax + shipping included</span>
                 <strong>{formatCurrencyPrecise(selected.totalAmount)}</strong>
               </div>
             </div>
           ) : (
-            <div className="empty">Select an order to view details.</div>
+            <div className="empty">{loading ? 'Loading orders…' : 'Select an order to view fulfillment and item details.'}</div>
           )}
         </section>
       </div>
@@ -354,7 +382,7 @@ export function Orders() {
           </div>
           <div className="form-row" style={{ gridColumn: '1 / -1' }}>
             <label>Order lines</label>
-            {orderLines.map((line, index) => <div key={index} style={{ display: 'flex', gap: '.5rem', marginBottom: '.5rem' }}>
+            {orderLines.map((line, index) =>             <div key={index} className="order-form-line">
               <select aria-label={`Product line ${index + 1}`} value={line.productId} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, productId: event.target.value } : row))}>
                 <option value="">Select product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
               </select>
