@@ -508,6 +508,38 @@ table.data td.mono,
   padding: 1rem;
 }
 
+.toast-alert {
+  position: fixed;
+  top: 1.25rem;
+  right: 1.25rem;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  max-width: min(30rem, calc(100vw - 2.5rem));
+  padding: .85rem 1rem;
+  border-left: 4px solid var(--danger);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(18, 42, 65, .2);
+  animation: toast-alert-in .2s ease-out;
+}
+
+.toast-alert button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@keyframes toast-alert-in {
+  from { opacity: 0; transform: translateY(-.5rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .modal {
   width: min(560px, 100%);
   background: var(--bg-elevated);

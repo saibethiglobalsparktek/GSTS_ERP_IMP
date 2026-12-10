@@ -22,7 +22,9 @@ export function Inventory() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [open, setOpen] = useState(false)
+  const [alertMessage, setAlertMessage] = useState<string | null>(null)
   const [adjustmentOpen, setAdjustmentOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [adjustment, setAdjustment] = useState({ productId: '', direction: 'increase', quantity: '1', reason: '' })
   const [form, setForm] = useState({
     sku: '',
@@ -53,6 +55,12 @@ export function Inventory() {
     void load()
   }, [])
 
+  useEffect(() => {
+    if (!alertMessage) return
+    const timer = window.setTimeout(() => setAlertMessage(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [alertMessage])
+
   const filtered = useMemo(() => {
     return items.filter((p) => {
       const q = query.toLowerCase()
@@ -70,10 +78,22 @@ export function Inventory() {
   const value = items.reduce((sum, p) => sum + p.unitCost * p.qtyOnHand, 0)
 
   async function addProduct() {
+    const sku = form.sku.trim()
+    const name = form.name.trim()
+    if (!sku || !name) {
+      setAlertMessage('SKU and name are required')
+      return
+    }
+    if (items.some((item) => item.sku.trim().toLowerCase() === sku.toLowerCase())) {
+      setAlertMessage(`SKU ${sku} already exists. Choose a different SKU.`)
+      return
+    }
+    if (saving) return
+    setSaving(true)
     try {
       const created = await api.createProduct({
-        sku: form.sku,
-        name: form.name,
+        sku,
+        name,
         category: form.category,
         listPrice: Number(form.listPrice || 0),
         unitCost: Number(form.unitCost || 0),
@@ -84,7 +104,9 @@ export function Inventory() {
       setItems((prev) => [created, ...prev])
       setOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create product')
+      setAlertMessage(err instanceof Error ? err.message : 'Failed to create product')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -230,8 +252,8 @@ export function Inventory() {
             <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>
               Cancel
             </button>
-            <button className="btn btn-primary" type="button" onClick={() => void addProduct()}>
-              Save product
+            <button className="btn btn-primary" type="button" disabled={saving} onClick={() => void addProduct()}>
+              {saving ? 'Saving…' : 'Save product'}
             </button>
           </>
         }
@@ -300,6 +322,10 @@ export function Inventory() {
           </div>
         </div>
       </Modal>}
+      {alertMessage ? <div className="toast-alert" role="alert">
+        <span>{alertMessage}</span>
+        <button type="button" aria-label="Dismiss alert" onClick={() => setAlertMessage(null)}>×</button>
+      </div> : null}
       {canManageStock && <Modal title="Stock adjustment" open={adjustmentOpen} onClose={() => setAdjustmentOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(false)}>Cancel</button>
         <button className="btn btn-primary" type="button" onClick={() => void adjustStock()}>Post adjustment</button>
