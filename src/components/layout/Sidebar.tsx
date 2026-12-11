@@ -4,12 +4,14 @@ import { canAccessRoute, roleLabels } from '../../auth/roles'
 import {
   Boxes,
   ClipboardList,
+  CalendarClock,
   FileText,
   Handshake,
   HardDrive,
   LayoutDashboard,
   ContactRound,
   PackageSearch,
+  Target,
   Receipt,
   ShoppingCart,
   Users,
@@ -44,6 +46,8 @@ const sections: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/customers', label: 'Customers', icon: Users },
       { to: '/leads', label: 'Lead Management', icon: ContactRound },
+      { to: '/opportunities', label: 'Opportunities', icon: Target },
+      { to: '/activities', label: 'Activities', icon: CalendarClock },
       { to: '/contracts', label: 'Service Contracts', icon: Handshake },
     ],
   },

@@ -107,6 +107,8 @@ export function Dashboard() {
           <div className="dashboard-crm-heading"><span className="crm-banner-icon"><UsersRound size={19} /></span><span><strong>Customer relationship management</strong><small>Connect prospect follow-ups, customer accounts, and ongoing service coverage.</small></span></div>
           <nav className="dashboard-crm-links" aria-label="CRM pages">
             <Link to="/leads">Leads <ArrowRight size={14} /></Link>
+            <Link to="/opportunities">Opportunities <ArrowRight size={14} /></Link>
+            <Link to="/activities">Activities <ArrowRight size={14} /></Link>
             <Link to="/customers">Customers <ArrowRight size={14} /></Link>
             <Link to="/contracts"><Handshake size={15} /> Contracts <ArrowRight size={14} /></Link>
           </nav>

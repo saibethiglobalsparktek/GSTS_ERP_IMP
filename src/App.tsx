@@ -14,6 +14,8 @@ import { Purchasing } from './pages/Purchasing'
 import { AuthGate } from './auth/AuthGate'
 import { Users } from './pages/Users'
 import { Leads } from './pages/Leads'
+import { Activities } from './pages/Activities'
+import { Opportunities } from './pages/Opportunities'
 import { useAuth } from './auth/AuthGate'
 import { canAccessRoute, homeRoute } from './auth/roles'
 import type { ErpRole } from './types'
@@ -39,6 +41,8 @@ export default function App() {
         <Route path="payables" element={<ModuleRoute path="/payables" roles={['admin', 'finance']}><Payables /></ModuleRoute>} />
         <Route path="customers" element={<ModuleRoute path="/customers" roles={['admin', 'sales', 'finance', 'service_manager']}><Customers /></ModuleRoute>} />
         <Route path="leads" element={<ModuleRoute path="/leads" roles={['admin', 'sales']}><Leads /></ModuleRoute>} />
+        <Route path="activities" element={<ModuleRoute path="/activities" roles={['admin', 'sales']}><Activities /></ModuleRoute>} />
+        <Route path="opportunities" element={<ModuleRoute path="/opportunities" roles={['admin', 'sales']}><Opportunities /></ModuleRoute>} />
         <Route path="field-services" element={<ModuleRoute path="/field-services" roles={['admin', 'service_manager', 'field_tech']}><FieldServices /></ModuleRoute>} />
         <Route path="service-requests" element={<ModuleRoute path="/service-requests" roles={['admin', 'service_manager', 'field_tech']}><ServiceRequests /></ModuleRoute>} />
         <Route path="assets" element={<ModuleRoute path="/assets" roles={['admin', 'service_manager', 'field_tech']}><Assets /></ModuleRoute>} />

@@ -14,7 +14,7 @@
 | Role | Simple meaning | Main pages |
 | --- | --- | --- |
 | ERP Administrator | Full access and user setup | All modules, Users & access |
-| Order Management (`sales`) | Customer and sales order work | Dashboard, Customers, Orders, Contracts, Leads |
+| Order Management (`sales`) | Customer and sales order work | Dashboard, Customers, Orders, Contracts, Leads, Activities, Opportunities |
 | Procurement (legacy) | Existing buying and vendor accounts | Dashboard, Purchasing, Inventory; new accounts should use Inventory Control |
 | Inventory Control | Stock, purchasing and receiving | Dashboard, Inventory, Purchasing; create purchase orders and receive goods |
 | Finance & Receivables | Customer billing and supplier payments | Dashboard, Customers, Orders, Invoices, Accounts Payable |

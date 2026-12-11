@@ -29,6 +29,9 @@ Important files:
 - `leads`
 - `lead_assignment_history`
 - `lead_activities`
+- `customer_activities`
+- `customer_activity_history`
+- `opportunities`
 
 ### Inventory
 

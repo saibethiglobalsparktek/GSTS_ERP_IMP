@@ -22,6 +22,9 @@ import type {
   Lead,
   LeadDashboard,
   LeadHistory,
+  CustomerActivity,
+  CustomerActivityHistory,
+  Opportunity,
 } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
@@ -84,6 +87,16 @@ export const api = {
     request<Customer>('/customers', { method: 'POST', body: JSON.stringify(body) }),
   updateCustomer: (id: string, body: Partial<Customer>) =>
     request<Customer>(`/customers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteCustomer: (id: string) => request<void>(`/customers/${id}`, { method: 'DELETE' }),
+
+  getActivities: (customerId?: string) => request<CustomerActivity[]>(`/activities${customerId ? `?customerId=${encodeURIComponent(customerId)}` : ''}`),
+  createActivity: (body: Partial<CustomerActivity>) => request<CustomerActivity>('/activities', { method: 'POST', body: JSON.stringify(body) }),
+  updateActivity: (id: string, body: Partial<CustomerActivity>) => request<CustomerActivity>(`/activities/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  getActivityHistory: (id: string) => request<CustomerActivityHistory[]>(`/activities/${id}/history`),
+  addActivityComment: (id: string, details: string) => request<{ status: string }>(`/activities/${id}/comments`, { method: 'POST', body: JSON.stringify({ details }) }),
+  getOpportunities: () => request<Opportunity[]>('/opportunities'),
+  createOpportunity: (body: Partial<Opportunity>) => request<Opportunity>('/opportunities', { method: 'POST', body: JSON.stringify(body) }),
+  updateOpportunity: (id: string, body: Partial<Opportunity>) => request<Opportunity>(`/opportunities/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
   getProducts: () => request<Product[]>('/products'),
   createProduct: (body: Record<string, unknown>) =>

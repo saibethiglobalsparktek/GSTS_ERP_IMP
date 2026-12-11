@@ -363,6 +363,24 @@ router.patch('/customers/:id', asyncHandler(async (req, res) => {
   res.json(mapCustomer(rows[0]))
 }))
 
+router.delete('/customers/:id', asyncHandler(async (req, res) => {
+  await inTransaction(async (connection) => {
+    const [customers] = await connection.execute('SELECT id FROM customers WHERE id=:id AND org_id=:org FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    if (!customers[0]) throw Object.assign(new Error('Customer not found'), { status: 404 })
+    const references = [
+      ['sales_orders', 'orders'], ['invoices', 'invoices'], ['assets', 'assets'],
+      ['installed_base', 'installed-base records'], ['service_contracts', 'service contracts'],
+      ['service_requests', 'service requests'],
+    ]
+    for (const [table, label] of references) {
+      const [rows] = await connection.execute(`SELECT 1 AS found FROM ${table} WHERE customer_id=:id LIMIT 1`, { id: req.params.id })
+      if (rows[0]) throw Object.assign(new Error(`This customer has ${label}; mark the account inactive instead of deleting it.`), { status: 409 })
+    }
+    await connection.execute('DELETE FROM customers WHERE id=:id AND org_id=:org', { id: req.params.id, org: ORG_ID })
+  })
+  res.status(204).end()
+}))
+
 // ---- Products / Inventory ----
 router.get(
   '/products',
@@ -1990,4 +2008,149 @@ router.delete('/leads/:id', asyncHandler(async (req, res) => {
   if (!rows) return res.status(404).json({ error: 'Lead not found' })
   await query('UPDATE leads SET is_deleted=1 WHERE id=:id AND org_id=:org', { id: req.params.id, org: ORG_ID })
   res.status(204).end()
+}))
+
+// ---- CRM activities ----
+const activitySelect = `SELECT a.id,a.customer_id AS customerId,c.name AS customerName,
+  a.activity_type AS activityType,a.subject,a.scheduled_at AS scheduledAt,a.status,a.notes,
+  a.created_by AS createdBy,u.full_name AS createdByName,a.created_at AS createdAt,a.updated_at AS updatedAt
+  FROM customer_activities a JOIN customers c ON c.id=a.customer_id
+  JOIN users u ON u.id=a.created_by`;
+const activityTypes = ['task','follow_up','call','meeting','note']
+const activityStatuses = ['scheduled','completed','cancelled']
+
+async function recordCustomerActivityEvent(connection, activityId, actorId, eventType, details) {
+  await connection.execute(`INSERT INTO customer_activity_history
+    (id,org_id,activity_id,actor_id,event_type,details) VALUES (:id,:org,:activity,:actor,:type,:details)`,
+  { id: uuid(), org: ORG_ID, activity: activityId, actor: actorId, type: eventType, details })
+}
+
+router.get('/activities', asyncHandler(async (req, res) => {
+  const customerId = String(req.query.customerId || '')
+  const rows = await query(`${activitySelect} WHERE a.org_id=:org
+    AND (:customerId='' OR a.customer_id=:customerId) ORDER BY a.scheduled_at DESC,a.created_at DESC`,
+  { org: ORG_ID, customerId })
+  res.json(rows)
+}))
+
+router.get('/activities/:id/history', asyncHandler(async (req, res) => {
+  const rows = await query(`SELECT h.id,h.event_type AS eventType,h.details,h.created_at AS createdAt,u.full_name AS actorName
+    FROM customer_activity_history h JOIN users u ON u.id=h.actor_id
+    JOIN customer_activities a ON a.id=h.activity_id
+    WHERE h.activity_id=:id AND h.org_id=:org AND a.org_id=:org ORDER BY h.created_at DESC`,
+  { id: req.params.id, org: ORG_ID })
+  res.json(rows)
+}))
+
+router.post('/activities', asyncHandler(async (req, res) => {
+  const body = req.body || {}
+  const subject = String(body.subject || '').trim()
+  const activityType = String(body.activityType || '')
+  const scheduledAt = String(body.scheduledAt || '')
+  const status = String(body.status || 'scheduled')
+  if (!subject) return res.status(400).json({ error: 'Activity subject is required' })
+  if (!activityTypes.includes(activityType)) return res.status(400).json({ error: 'Choose a valid activity type' })
+  if (!activityStatuses.includes(status)) return res.status(400).json({ error: 'Choose a valid activity status' })
+  if (!scheduledAt || Number.isNaN(Date.parse(scheduledAt))) return res.status(400).json({ error: 'Choose a valid activity date and time' })
+  const id = uuid()
+  await inTransaction(async (connection) => {
+    const [customers] = await connection.execute('SELECT id FROM customers WHERE id=:id AND org_id=:org', { id: body.customerId, org: ORG_ID })
+    if (!customers[0]) throw Object.assign(new Error('Choose a valid customer'), { status: 400 })
+    await connection.execute(`INSERT INTO customer_activities
+      (id,org_id,customer_id,activity_type,subject,scheduled_at,status,notes,created_by)
+      VALUES (:id,:org,:customer,:type,:subject,:scheduled,:status,:notes,:user)`,
+    { id, org: ORG_ID, customer: body.customerId, type: activityType, subject, scheduled: scheduledAt.replace('T',' '), status, notes: String(body.notes || '').trim() || null, user: req.user.sub })
+    await recordCustomerActivityEvent(connection, id, req.user.sub, 'created', `${activityType.replace('_',' ')} scheduled: ${subject}`)
+  })
+  const [created] = await query(`${activitySelect} WHERE a.id=:id AND a.org_id=:org`, { id, org: ORG_ID })
+  res.status(201).json(created)
+}))
+
+router.patch('/activities/:id', asyncHandler(async (req, res) => {
+  const body = req.body || {}
+  const [current] = await query('SELECT * FROM customer_activities WHERE id=:id AND org_id=:org', { id: req.params.id, org: ORG_ID })
+  if (!current) throw Object.assign(new Error('Activity not found'), { status: 404 })
+  const subject = body.subject === undefined ? current.subject : String(body.subject).trim()
+  const activityType = body.activityType === undefined ? current.activity_type : String(body.activityType)
+  const scheduledAt = body.scheduledAt === undefined ? current.scheduled_at : String(body.scheduledAt)
+  const status = body.status === undefined ? current.status : String(body.status)
+  const notes = body.notes === undefined ? current.notes : String(body.notes || '').trim() || null
+  if (!subject) return res.status(400).json({ error: 'Activity subject is required' })
+  if (!activityTypes.includes(activityType)) return res.status(400).json({ error: 'Choose a valid activity type' })
+  if (!activityStatuses.includes(status)) return res.status(400).json({ error: 'Choose a valid activity status' })
+  if (!scheduledAt || Number.isNaN(Date.parse(String(scheduledAt).replace(' ','T')))) return res.status(400).json({ error: 'Choose a valid activity date and time' })
+  await inTransaction(async (connection) => {
+    await connection.execute(`UPDATE customer_activities SET subject=:subject,activity_type=:type,
+      scheduled_at=:scheduled,status=:status,notes=:notes WHERE id=:id AND org_id=:org`,
+    { id: req.params.id, org: ORG_ID, subject, type: activityType, scheduled: String(scheduledAt).replace('T',' '), status, notes })
+    const changed = status !== current.status ? `Status changed to ${status}` : `Activity details updated: ${subject}`
+    await recordCustomerActivityEvent(connection, req.params.id, req.user.sub, status !== current.status ? 'status' : 'updated', changed)
+  })
+  const [updated] = await query(`${activitySelect} WHERE a.id=:id AND a.org_id=:org`, { id: req.params.id, org: ORG_ID })
+  res.json(updated)
+}))
+
+router.post('/activities/:id/comments', asyncHandler(async (req, res) => {
+  const details = String(req.body?.details || '').trim()
+  if (!details) return res.status(400).json({ error: 'Comment cannot be empty' })
+  await inTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id FROM customer_activities WHERE id=:id AND org_id=:org FOR UPDATE', { id: req.params.id, org: ORG_ID })
+    if (!rows[0]) throw Object.assign(new Error('Activity not found'), { status: 404 })
+    await recordCustomerActivityEvent(connection, req.params.id, req.user.sub, 'comment', details.slice(0, 2000))
+  })
+  res.status(201).json({ status: 'created' })
+}))
+
+// ---- CRM opportunities ----
+const opportunityStages = ['qualification','needs_analysis','proposal','negotiation','won','lost']
+const opportunitySelect = `SELECT o.id,o.opportunity_no AS opportunityNo,o.customer_id AS customerId,
+  c.name AS customerName,o.name,o.estimated_value AS estimatedValue,
+  o.expected_close_date AS expectedCloseDate,o.stage,o.notes,o.created_at AS createdAt,o.updated_at AS updatedAt
+  FROM opportunities o JOIN customers c ON c.id=o.customer_id`;
+
+router.get('/opportunities', asyncHandler(async (_req, res) => {
+  const rows = await query(`${opportunitySelect} WHERE o.org_id=:org ORDER BY o.updated_at DESC`, { org: ORG_ID })
+  res.json(rows)
+}))
+
+router.post('/opportunities', asyncHandler(async (req, res) => {
+  const body = req.body || {}
+  const customerId = String(body.customerId || '')
+  const name = String(body.name || '').trim()
+  const stage = String(body.stage || 'qualification')
+  const estimatedValue = Number(body.estimatedValue || 0)
+  if (!customerId || !name) return res.status(400).json({ error: 'Choose a customer and enter an opportunity name' })
+  if (!opportunityStages.includes(stage)) return res.status(400).json({ error: 'Choose a valid opportunity stage' })
+  if (!Number.isFinite(estimatedValue) || estimatedValue < 0) return res.status(400).json({ error: 'Estimated value cannot be negative' })
+  const id = uuid()
+  const opportunityNo = `OPP-${Date.now()}-${id.slice(0,4).toUpperCase()}`
+  const closeDate = body.expectedCloseDate || null
+  await query(`INSERT INTO opportunities
+    (id,org_id,opportunity_no,customer_id,name,estimated_value,expected_close_date,stage,notes,created_by)
+    SELECT :id,:org,:number,c.id,:name,:value,:closeDate,:stage,:notes,:user
+    FROM customers c WHERE c.id=:customer AND c.org_id=:org`,
+  { id, org: ORG_ID, number: opportunityNo, customer: customerId, name, value: estimatedValue, closeDate, stage, notes: String(body.notes || '').trim() || null, user: req.user.sub })
+  const [created] = await query(`${opportunitySelect} WHERE o.id=:id AND o.org_id=:org`, { id, org: ORG_ID })
+  if (!created) throw Object.assign(new Error('Customer not found'), { status: 400 })
+  res.status(201).json(created)
+}))
+
+router.patch('/opportunities/:id', asyncHandler(async (req, res) => {
+  const body = req.body || {}
+  const [current] = await query('SELECT * FROM opportunities WHERE id=:id AND org_id=:org', { id: req.params.id, org: ORG_ID })
+  if (!current) throw Object.assign(new Error('Opportunity not found'), { status: 404 })
+  const customerId = body.customerId === undefined ? current.customer_id : String(body.customerId)
+  const name = body.name === undefined ? current.name : String(body.name).trim()
+  const stage = body.stage === undefined ? current.stage : String(body.stage)
+  const estimatedValue = body.estimatedValue === undefined ? Number(current.estimated_value) : Number(body.estimatedValue)
+  const closeDate = body.expectedCloseDate === undefined ? current.expected_close_date : body.expectedCloseDate || null
+  const notes = body.notes === undefined ? current.notes : String(body.notes || '').trim() || null
+  if (!name || !opportunityStages.includes(stage) || !Number.isFinite(estimatedValue) || estimatedValue < 0) return res.status(400).json({ error: 'Check the opportunity name, stage, and estimated value' })
+  const [customers] = await query('SELECT id FROM customers WHERE id=:id AND org_id=:org', { id: customerId, org: ORG_ID })
+  if (!customers[0]) return res.status(400).json({ error: 'Choose a valid customer' })
+  await query(`UPDATE opportunities SET customer_id=:customer,name=:name,estimated_value=:value,
+    expected_close_date=:closeDate,stage=:stage,notes=:notes WHERE id=:id AND org_id=:org`,
+  { id: req.params.id, org: ORG_ID, customer: customerId, name, value: estimatedValue, closeDate, stage, notes })
+  const [updated] = await query(`${opportunitySelect} WHERE o.id=:id AND o.org_id=:org`, { id: req.params.id, org: ORG_ID })
+  res.json(updated)
 }))

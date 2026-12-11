@@ -34,6 +34,8 @@ From the project root, run these in separate terminals:
 npm run server
 ```
 
+The API runs in watch mode during development and reloads when server files change.
+
 ```cmd
 npm run dev
 ```
@@ -43,6 +45,7 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 ## Current workflows
 
 - CRM users can capture and update sales leads, search and filter the lead list, track follow-up dates and statuses, assign or reassign leads to active sales executives, and review assignment and activity history. Dashboard CRM cards summarize leads, customers, and pending follow-ups.
+- CRM users can manage customer accounts and contact details, schedule customer activities (follow-ups, calls, meetings, tasks, and notes) with status, comments, and history, and track opportunities by customer, value, expected close date, stage, and outcome.
 - Inventory adjustments and receipts are recorded as stock movements with warehouse balances.
 - Inventory submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
 - Finance records supplier invoices against received purchase-order lines; the server performs a three-way match against the approved PO unit cost and remaining received quantity before allowing payment.

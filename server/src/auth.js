@@ -70,7 +70,8 @@ export function authorize(req, res, next) {
   else if (path === '/users' || path === '/audit-log') allowed = false
   else if (path.startsWith('/vendor-invoices')) allowed = role === 'finance' || (read && role === 'procurement')
   else if (path.startsWith('/warehouses')) allowed = ['inventory', 'procurement', 'finance', 'service_manager', 'field_tech', 'sales'].includes(role) && read
-  else if (path.startsWith('/customers') || path.startsWith('/leads')) allowed = role === 'sales' || (path.startsWith('/customers') && read && ['finance', 'service_manager', 'field_tech'].includes(role))
+  else if (path.startsWith('/activities') || path.startsWith('/opportunities') || path.startsWith('/leads')) allowed = role === 'sales'
+  else if (path.startsWith('/customers')) allowed = role === 'sales' || (read && ['finance', 'service_manager', 'field_tech'].includes(role))
   else if (path.startsWith('/products')) allowed = read
     ? ['sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)
     : role === 'inventory'

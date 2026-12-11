@@ -55,7 +55,11 @@ export function Customers() {
         !q ||
         c.name.toLowerCase().includes(q) ||
         c.customerNo.toLowerCase().includes(q) ||
-        c.industry.toLowerCase().includes(q)
+        c.industry.toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q) ||
+        (c.city || '').toLowerCase().includes(q) ||
+        (c.state || '').toLowerCase().includes(q)
       const matchesStatus = status === 'all' || c.status === status
       return matchesQuery && matchesStatus
     })
@@ -79,6 +83,19 @@ export function Customers() {
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create customer')
+    }
+  }
+
+  async function deleteCustomer() {
+    if (!selected || !window.confirm(`Delete customer ${selected.name}? This can only be done when there are no orders, invoices, or service records.`)) return
+    try {
+      await api.deleteCustomer(selected.id)
+      const remaining = rows.filter((row) => row.id !== selected.id)
+      setRows(remaining)
+      setSelectedId(remaining[0]?.id ?? null)
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete customer')
     }
   }
 
@@ -166,12 +183,12 @@ export function Customers() {
           <div className="panel-header">
             <h2>Account profile</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
-            {canManageCustomers && selected && <button className="btn btn-secondary" type="button" onClick={() => {
+            {canManageCustomers && selected && <div className="toolbar"><button className="btn btn-secondary" type="button" onClick={() => {
               setForm({ name: selected.name, industry: selected.industry, email: selected.email, phone: selected.phone,
                 city: selected.city, state: selected.state, status: selected.status,
                 creditLimit: String(selected.creditLimit), paymentTerms: selected.paymentTerms })
               setEditing(true); setOpen(true)
-            }}>Edit account</button>}
+            }}>Edit account</button><button className="btn btn-secondary" type="button" onClick={() => void deleteCustomer()}>Delete</button></div>}
           </div>
           {selected ? (
             <div className="stack" style={{ padding: '1rem 1.05rem' }}>

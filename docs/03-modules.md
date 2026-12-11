@@ -100,6 +100,9 @@ This page explains each main module in simple English.
 **Customers screen:**
 
 - create and edit customer accounts
+- search company and contact details
+- view account and commercial details
+- delete an account when it has no orders, invoices, or service records; otherwise mark it inactive
 - set status: prospect, active, inactive
 - set credit limit and payment terms
 - view receivables, unbilled orders, available credit, and lifetime value
@@ -109,6 +112,20 @@ This page explains each main module in simple English.
 - capture prospects before they become customers
 - assign owners and follow-ups
 - move lead status through the sales conversation
+
+**Activities screen:**
+
+- schedule tasks and follow-ups for a customer
+- record calls, meetings, and notes with a date and time
+- update activity status and add comments
+- review the activity's change and comment history
+
+**Opportunities screen:**
+
+- create a potential deal linked to a customer
+- estimate deal value and expected closing date
+- move a deal through qualification, needs analysis, proposal, and negotiation
+- mark a deal won or lost and keep opportunity notes
 
 **Important CRM point:**
 

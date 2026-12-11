@@ -70,7 +70,25 @@ flowchart TD
 
 Lead win does not auto-create a customer. That conversion is intentional and manual in this prototype.
 
-## 4. Field service request-to-resolution
+## 4. CRM opportunity-to-close
+
+```mermaid
+flowchart LR
+  A[Create opportunity] --> B[Link customer and estimate value]
+  B --> C[Set expected close date]
+  C --> D[Update qualification stage]
+  D --> E{Outcome}
+  E -->|Won| F[Record won]
+  E -->|Lost| G[Record lost]
+```
+
+Create and edit opportunities from **Opportunities**. Each record is linked to a customer and stores its estimated value, expected close date, stage, and notes.
+
+## 5. Customer activity management
+
+From **Activities**, schedule a follow-up or task, or record a call, meeting, or note. Each activity has a customer, date/time, status, and notes. Change the status as work progresses, add comments, and review the event history on the activity detail panel.
+
+## 6. Field service request-to-resolution
 
 ```mermaid
 flowchart TD
@@ -95,7 +113,7 @@ flowchart TD
 7. Complete the work order.
 8. Close the service request when finished.
 
-## 5. Contract coverage flow
+## 7. Contract coverage flow
 
 ```mermaid
 flowchart TD

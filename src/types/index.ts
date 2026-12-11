@@ -204,6 +204,43 @@ export interface LeadHistory {
   activities: { type: string; details: string; createdAt: string; userName: string }[];
 }
 
+export interface CustomerActivity {
+  id: string
+  customerId: string
+  customerName: string
+  activityType: 'task' | 'follow_up' | 'call' | 'meeting' | 'note'
+  subject: string
+  scheduledAt: string
+  status: 'scheduled' | 'completed' | 'cancelled'
+  notes: string | null
+  createdBy: string
+  createdByName: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CustomerActivityHistory {
+  id: string
+  eventType: string
+  details: string
+  createdAt: string
+  actorName: string
+}
+
+export interface Opportunity {
+  id: string
+  opportunityNo: string
+  customerId: string
+  customerName: string
+  name: string
+  estimatedValue: number
+  expectedCloseDate: string | null
+  stage: 'qualification' | 'needs_analysis' | 'proposal' | 'negotiation' | 'won' | 'lost'
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Vendor {
   id: string
   vendorNo: string
