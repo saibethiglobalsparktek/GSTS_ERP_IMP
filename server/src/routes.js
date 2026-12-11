@@ -1714,11 +1714,15 @@ router.post(
         throw Object.assign(new Error('The selected technician is unavailable'), { status: 409 })
       }
 
-      const [countRows] = await connection.execute(
-        `SELECT COUNT(*) AS c FROM field_service_work_orders WHERE org_id = :org`,
+      const [numberRows] = await connection.execute(
+        `SELECT MAX(CAST(SUBSTRING(work_order_no, 4) AS UNSIGNED)) AS maxNumber
+         FROM field_service_work_orders
+         WHERE org_id = :org AND work_order_no REGEXP '^WO-[0-9]+$'`,
         { org: ORG_ID },
       )
-      const workOrderNo = body.workOrderNo || `WO-${4400 + Number(countRows[0].c) + 1}`
+      // Counts fail when older work orders have been deleted or numbering has gaps.
+      // Continue from the highest existing number so a valid number is never reused.
+      const workOrderNo = body.workOrderNo || `WO-${Math.max(4400, Number(numberRows[0].maxNumber) || 0) + 1}`
       await connection.execute(
         `INSERT INTO field_service_work_orders
          (id, org_id, work_order_no, service_request_id, request_no, technician_id, technician_name,
