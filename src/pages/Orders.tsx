@@ -4,6 +4,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { Modal } from '../components/ui/Modal'
+import { SelectMenu } from '../components/ui/SelectMenu'
 import { api } from '../api/client'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, OrderLine, Product, SalesOrder, Warehouse } from '../types'
@@ -108,6 +109,26 @@ export function Orders() {
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
   const [creatingOrder, setCreatingOrder] = useState(false)
 
+  async function startNewOrder() {
+    setError(null)
+    try {
+      // Refresh the catalog when opening the form so products added in Inventory
+      // while this page is open are available immediately.
+      const productRows = await api.getProducts()
+      const orderableProducts = productRows.filter((product) => product.productType !== 'service')
+      setProducts(orderableProducts)
+      setOrderLines((current) => current.map((line, index) => ({
+        ...line,
+        productId: orderableProducts.some((product) => product.id === line.productId)
+          ? line.productId
+          : index === 0 ? orderableProducts[0]?.id ?? '' : '',
+      })))
+      setOpen(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not refresh the product catalog')
+    }
+  }
+
   async function createOrder() {
     if (creatingOrder) return
     setCreatingOrder(true)
@@ -169,7 +190,7 @@ export function Orders() {
         title="Order management"
         subtitle="Create customer orders and track fulfillment from confirmation to delivery."
         actions={canManageOrders ? (
-        <button className="btn btn-primary" type="button" onClick={() => { setError(null); setOpen(true) }}>
+        <button className="btn btn-primary" type="button" onClick={() => void startNewOrder()}>
             <Plus size={16} />
             New order
           </button>
@@ -352,16 +373,7 @@ export function Orders() {
         <div className="form-grid">
           <div className="form-row">
             <label>Customer</label>
-            <select
-              value={form.customerId}
-              onChange={(e) => setForm({ ...form, customerId: e.target.value })}
-            >
-              {activeCustomers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · available credit {formatCurrencyPrecise(c.availableCredit)}
-                </option>
-              ))}
-            </select>
+            <SelectMenu label="Customer" value={form.customerId} searchable options={activeCustomers.map((c) => ({ value: c.id, label: `${c.name} · available credit ${formatCurrencyPrecise(c.availableCredit)}` }))} onChange={(customerId) => setForm({ ...form, customerId })} />
             {activeCustomers.length === 0 && <small>Activate a customer account before creating an order.</small>}
           </div>
           {selectedCustomer && <div className="form-row"><label>Credit check</label><span>{formatCurrencyPrecise(selectedCustomer.availableCredit)} available of {formatCurrencyPrecise(selectedCustomer.creditLimit)} · {selectedCustomer.paymentTerms}</span></div>}
@@ -385,12 +397,11 @@ export function Orders() {
           <div className="form-row" style={{ gridColumn: '1 / -1' }}>
             <label>Order lines</label>
             {orderLines.map((line, index) =>             <div key={index} className="order-form-line">
-              <select aria-label={`Product line ${index + 1}`} value={line.productId} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, productId: event.target.value } : row))}>
-                <option value="">Select product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
-              </select>
+              <SelectMenu label={`Product line ${index + 1}`} value={line.productId} searchable options={[{ value: '', label: 'Select product' }, ...products.map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))]} onChange={(productId) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, productId } : row))} />
               <input aria-label={`Quantity line ${index + 1}`} type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setOrderLines((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row))} />
               {orderLines.length > 1 && <button className="btn btn-secondary" type="button" onClick={() => setOrderLines((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>}
             </div>)}
+            {products.length === 0 && <small>No orderable products found. Add a stock product in Inventory, then reopen this form.</small>}
             <button className="btn btn-secondary" type="button" onClick={() => setOrderLines((rows) => [...rows, { productId: products[0]?.id ?? '', quantity: '1' }])}>Add line</button>
           </div>
         </div>

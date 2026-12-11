@@ -989,6 +989,11 @@ select option:hover { color: var(--accent-strong); background: var(--accent-soft
 .select-menu-option.selected svg { color: #176b87; }
 .select-menu-popup::-webkit-scrollbar { width: 8px; }
 .select-menu-popup::-webkit-scrollbar-thumb { border: 2px solid #fff; border-radius: 8px; background: #c5d2de; }
+.select-menu-search { position: sticky; top: -.3rem; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .55rem; padding: .45rem; margin: -.3rem -.3rem .25rem; border-bottom: 1px solid #e1e8ee; background: #fff; color: #718195; font-size: .7rem; }
+.select-menu-search input { width: 100%; min-width: 0; min-height: 36px; padding: .45rem .6rem; border: 1px solid #d3dde6; border-radius: 6px; color: #20354c; font: inherit; font-size: .8rem; }
+.select-menu-search input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(23, 107, 135, .13); }
+.select-menu-empty { padding: .85rem .65rem; color: #718195; font-size: .8rem; text-align: center; }
+.order-form-line .select-menu-trigger { width: 100%; min-width: 0; }
 @keyframes select-menu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 .lead-toolbar .select-menu-trigger { width: 100%; min-width: 150px; flex: 1 1 150px; min-height: 42px; }
 .inventory-select-field { padding: 0 .7rem; }
