@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { v4 as uuid } from 'uuid'
 import { query, withConnection } from './db.js'
 import { authenticate, authorize, createToken, hashPassword, verifyPassword } from './auth.js'
+import { sendInvoiceWithAttachment } from './email.js'
 import {
   ORG_ID,
   mapAsset,
@@ -1082,6 +1083,41 @@ router.get('/invoices/:id/payments', asyncHandler(async (req, res) => {
     { id: req.params.id, org: ORG_ID },
   )
   res.json(rows.map(mapPayment))
+}))
+
+router.post('/invoices/:id/email', asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  const to = String(body.to || '').trim()
+  const subject = String(body.subject || '').trim()
+  const text = String(body.message || '')
+  const pdfBase64 = String(body.pdfBase64 || '')
+  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(to)) {
+    return res.status(400).json({ error: 'Enter a valid recipient email address' })
+  }
+  if (!subject || subject.length > 200 || /[\r\n]/.test(subject)) {
+    return res.status(400).json({ error: 'Enter an email subject of up to 200 characters' })
+  }
+  if (text.length > 20000) return res.status(400).json({ error: 'Email message must be 20,000 characters or fewer' })
+  if (!pdfBase64 || pdfBase64.length > 7 * 1024 * 1024 || pdfBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
+    return res.status(400).json({ error: 'Attach a valid invoice PDF smaller than 5 MB' })
+  }
+
+  const pdf = Buffer.from(pdfBase64, 'base64')
+  if (pdf.length > 5 * 1024 * 1024 || pdf.subarray(0, 5).toString('ascii') !== '%PDF-' || !pdf.subarray(-20).toString('ascii').includes('%%EOF')) {
+    return res.status(400).json({ error: 'Attach a valid invoice PDF smaller than 5 MB' })
+  }
+
+  const rows = await query(
+    'SELECT invoice_no,status FROM invoices WHERE id=:id AND org_id=:org',
+    { id: req.params.id, org: ORG_ID },
+  )
+  const invoice = rows[0]
+  if (!invoice) return res.status(404).json({ error: 'Invoice not found' })
+  if (invoice.status === 'void') return res.status(409).json({ error: 'A void invoice cannot be emailed' })
+
+  const filename = `${String(invoice.invoice_no).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`
+  await sendInvoiceWithAttachment({ to, subject, text, filename, content: pdf })
+  res.json({ sent: true })
 }))
 
 router.post(

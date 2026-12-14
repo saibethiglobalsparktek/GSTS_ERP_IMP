@@ -17,7 +17,7 @@ app.use(cors({ origin: (origin, callback) => {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
   return callback(new Error('Origin is not allowed'))
 } }))
-app.use(express.json())
+app.use(express.json({ limit: '8mb' }))
 
 app.get('/', (_req, res) => {
   res.json({ name: 'SPARKSUITE API', database: 'mysql' })

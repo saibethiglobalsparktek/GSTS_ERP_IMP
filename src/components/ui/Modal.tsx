@@ -7,9 +7,10 @@ interface ModalProps {
   children: ReactNode
   footer?: ReactNode
   description?: string
+  className?: string
 }
 
-export function Modal({ title, open, onClose, children, footer, description }: ModalProps) {
+export function Modal({ title, open, onClose, children, footer, description, className }: ModalProps) {
   const titleId = useId()
   useEffect(() => {
     if (!open) return
@@ -23,7 +24,7 @@ export function Modal({ title, open, onClose, children, footer, description }: M
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
-        className="modal"
+        className={className ? `modal ${className}` : 'modal'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

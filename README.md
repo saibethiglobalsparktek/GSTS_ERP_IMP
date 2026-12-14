@@ -14,6 +14,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 Keep `.env` private and do not commit it. The checked-in `.env.example` contains placeholders only.
 
+### Sending invoices with Gmail
+
+Invoice email is sent by the API using Gmail SMTP, with the generated PDF attached. Set `SMTP_USER` and `SMTP_APP_PASSWORD` in the server's `.env` file; `SMTP_FROM` should be the same Gmail address. Create a Google App Password for the sending account (2-Step Verification must be enabled); do not use or commit your normal Gmail password. Restart the API after changing these values. **Send email** sends through Gmail, while **Open email draft** downloads the PDF and opens the default mail app for manual sending.
+
 ## Database setup
 
 For a **new or disposable database**, `npm run db:init` creates the schema and demo data. It drops and recreates the application's tables, so do not use it on data you need to keep.

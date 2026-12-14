@@ -103,6 +103,8 @@ export const api = {
     request<Invoice>(`/invoices/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   issueInvoice: (id: string) => request<Invoice>(`/invoices/${id}/issue`, { method: 'PATCH' }),
   voidInvoice: (id: string) => request<Invoice>(`/invoices/${id}/void`, { method: 'PATCH' }),
+  sendInvoiceEmail: (id: string, body: { to: string; subject: string; message: string; pdfBase64: string }) =>
+    request<{ sent: boolean }>(`/invoices/${id}/email`, { method: 'POST', body: JSON.stringify(body) }),
   payInvoice: (id: string, body: { amount: number; method: string; reference?: string; paymentDate?: string }) =>
     request<Invoice>(`/invoices/${id}/pay`, { method: 'PATCH', body: JSON.stringify(body) }),
 
