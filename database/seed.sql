@@ -1,0 +1,26 @@
+-- Sample seed data for ForgeERP (assumes schema.sql already applied)
+
+INSERT INTO organizations (id, code, name, tax_id)
+VALUES ('11111111-1111-1111-1111-111111111111', 'FORGE', 'Forge Industrial Systems', 'US-98-7654321');
+
+INSERT INTO users (id, org_id, email, full_name, role, phone) VALUES
+('22222222-2222-2222-2222-222222222201', '11111111-1111-1111-1111-111111111111', 'alex.morgan@forge.example', 'Alex Morgan', 'admin', '+1-555-0100'),
+('22222222-2222-2222-2222-222222222202', '11111111-1111-1111-1111-111111111111', 'sam.rivera@forge.example', 'Sam Rivera', 'sales', '+1-555-0101'),
+('22222222-2222-2222-2222-222222222203', '11111111-1111-1111-1111-111111111111', 'jordan.lee@forge.example', 'Jordan Lee', 'field_tech', '+1-555-0102'),
+('22222222-2222-2222-2222-222222222204', '11111111-1111-1111-1111-111111111111', 'casey.nguyen@forge.example', 'Casey Nguyen', 'field_tech', '+1-555-0103'),
+('22222222-2222-2222-2222-222222222205', '11111111-1111-1111-1111-111111111111', 'taylor.brooks@forge.example', 'Taylor Brooks', 'finance', '+1-555-0104');
+
+INSERT INTO addresses (id, line1, city, state, postal_code, country) VALUES
+('33333333-3333-3333-3333-333333333301', '1200 Harbor Blvd', 'Oakland', 'CA', '94607', 'US'),
+('33333333-3333-3333-3333-333333333302', '88 Innovation Way', 'Austin', 'TX', '78701', 'US'),
+('33333333-3333-3333-3333-333333333303', '450 Industrial Pkwy', 'Chicago', 'IL', '60607', 'US');
+
+INSERT INTO warehouses (id, org_id, code, name, address_id) VALUES
+('44444444-4444-4444-4444-444444444401', '11111111-1111-1111-1111-111111111111', 'WH-WEST', 'West Coast DC', '33333333-3333-3333-3333-333333333301'),
+('44444444-4444-4444-4444-444444444402', '11111111-1111-1111-1111-111111111111', 'WH-CENTRAL', 'Central Hub', '33333333-3333-3333-3333-333333333303');
+
+INSERT INTO product_categories (id, org_id, name, code) VALUES
+('55555555-5555-5555-5555-555555555501', '11111111-1111-1111-1111-111111111111', 'Controllers', 'CTRL'),
+('55555555-5555-5555-5555-555555555502', '11111111-1111-1111-1111-111111111111', 'Sensors', 'SENS'),
+('55555555-5555-5555-5555-555555555503', '11111111-1111-1111-1111-111111111111', 'Spare Parts', 'PART'),
+('55555555-5555-5555-5555-555555555504', '11111111-1111-1111-1111-111111111111', 'Services', 'SVC');
