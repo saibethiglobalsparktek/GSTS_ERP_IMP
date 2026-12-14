@@ -20,6 +20,7 @@ import { registerProfessionalInvoiceRoutes } from './invoicing/professionalRoute
 import { registerAdvancedPaymentRoutes } from './invoicing/advancedPaymentRoutes.js'
 import { registerArRoutes } from './invoicing/arRoutes.js'
 import { loadOrganizationTaxProfile } from './invoicing/tax.js'
+import { normalizeGstStateCode } from './invoicing/stateCodes.js'
 import {
   insertPreparedInvoice,
   issueDraftInvoice,
@@ -302,6 +303,8 @@ router.post(
     if (!Number.isFinite(creditLimit) || creditLimit < 0) return res.status(400).json({ error: 'Credit limit cannot be negative' })
     const paymentTerms = String(body.paymentTerms || 'Net 30')
     if (!['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60'].includes(paymentTerms)) return res.status(400).json({ error: 'Choose valid payment terms' })
+    const stateCode = normalizeGstStateCode(body.stateCode)
+    const placeOfSupply = normalizeGstStateCode(body.placeOfSupply || body.stateCode, 'Place of supply')
     const id = uuid()
     const countRows = await query(`SELECT COUNT(*) AS c FROM customers WHERE org_id = :org`, {
       org: ORG_ID,
@@ -335,8 +338,8 @@ router.post(
         state: body.state || null,
         gstin: body.gstin || null,
         pan: body.pan || null,
-        stateCode: body.stateCode || null,
-        placeOfSupply: body.placeOfSupply || body.stateCode || null,
+        stateCode,
+        placeOfSupply,
         billingLine1: body.billingLine1 || null,
         billingLine2: body.billingLine2 || null,
         billingPostalCode: body.billingPostalCode || null,
@@ -380,6 +383,8 @@ router.patch('/customers/:id', asyncHandler(async (req, res) => {
   if (!Number.isFinite(creditLimit) || creditLimit < 0) return res.status(400).json({ error: 'Credit limit cannot be negative' })
   const paymentTerms = String(body.paymentTerms || 'Net 30')
   if (!['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60'].includes(paymentTerms)) return res.status(400).json({ error: 'Choose valid payment terms' })
+  const stateCode = normalizeGstStateCode(body.stateCode)
+  const placeOfSupply = normalizeGstStateCode(body.placeOfSupply, 'Place of supply')
   const result = await query(
     `UPDATE customers SET name=:name,industry=:industry,status=:status,email=:email,phone=:phone,
        city=:city,state=:state,credit_limit=:creditLimit,payment_terms=:paymentTerms,
@@ -397,8 +402,8 @@ router.patch('/customers/:id', asyncHandler(async (req, res) => {
     { id: req.params.id, org: ORG_ID, name: String(body.name || '').trim(), industry: body.industry || null,
       status, email: body.email || null, phone: body.phone || null, city: body.city || null,
       state: body.state || null, creditLimit, paymentTerms,
-      gstin: body.gstin ?? null, pan: body.pan ?? null, stateCode: body.stateCode ?? null,
-      placeOfSupply: body.placeOfSupply ?? null, gstTreatment: body.gstTreatment ?? null,
+      gstin: body.gstin ?? null, pan: body.pan ?? null, stateCode,
+      placeOfSupply, gstTreatment: body.gstTreatment ?? null,
       billingLine1: body.billingLine1 ?? null, billingLine2: body.billingLine2 ?? null,
       billingPostalCode: body.billingPostalCode ?? null,
       shippingLine1: body.shippingLine1 ?? null, shippingLine2: body.shippingLine2 ?? null,

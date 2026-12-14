@@ -15,8 +15,24 @@ const app = express()
 const port = Number(process.env.API_PORT || 4000)
 
 const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173').split(',').map((origin) => origin.trim())
+const isDevelopmentOrigin = (origin) => {
+  if (process.env.NODE_ENV === 'production') return false
+
+  try {
+    const url = new URL(origin)
+    const localHost = ['localhost', '127.0.0.1', '::1'].includes(url.hostname)
+      || /^192\.168\.\d{1,3}\.\d{1,3}$/.test(url.hostname)
+    const viteDevPort = Number(url.port || 80)
+    return localHost && viteDevPort >= 5173 && viteDevPort <= 5179
+  } catch {
+    return false
+  }
+}
+
 app.use(cors({ origin: (origin, callback) => {
-  if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
+  if (!origin || allowedOrigins.includes(origin) || isDevelopmentOrigin(origin)) {
+    return callback(null, true)
+  }
   return callback(new Error('Origin is not allowed'))
 } }))
 app.use(express.json())
