@@ -11,8 +11,8 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') })
 
 const app = express()
 const port = Number(process.env.API_PORT || 4000)
+const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173,http://localhost:5174,http://127.0.0.1:5174').split(',').map((origin) => origin.trim())
 
-const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173').split(',').map((origin) => origin.trim())
 app.use(cors({ origin: (origin, callback) => {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
   return callback(new Error('Origin is not allowed'))

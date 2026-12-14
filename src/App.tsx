@@ -2,6 +2,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { Dashboard } from './pages/Dashboard'
 import { Inventory } from './pages/Inventory'
+import { InventoryCategories } from './pages/InventoryCategories'
+import { Warehouses } from './pages/Warehouses'
 import { Orders } from './pages/Orders'
 import { Invoices } from './pages/Invoices'
 import { Payables } from './pages/Payables'
@@ -32,6 +34,8 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Dashboard />} />
         <Route path="inventory" element={<ModuleRoute path="/inventory" roles={['admin', 'inventory', 'procurement', 'service_manager', 'field_tech']}><Inventory /></ModuleRoute>} />
+        <Route path="inventory/categories" element={<ModuleRoute path="/inventory/categories" roles={['admin', 'inventory']}><InventoryCategories /></ModuleRoute>} />
+        <Route path="inventory/warehouses" element={<ModuleRoute path="/inventory/warehouses" roles={['admin', 'inventory']}><Warehouses /></ModuleRoute>} />
         <Route path="purchasing" element={<ModuleRoute path="/purchasing" roles={['admin', 'procurement', 'inventory']}><Purchasing /></ModuleRoute>} />
         <Route path="users" element={<ModuleRoute path="/users" roles={['admin']}><Users /></ModuleRoute>} />
         <Route path="orders" element={<ModuleRoute path="/orders" roles={['admin', 'sales', 'finance']}><Orders /></ModuleRoute>} />

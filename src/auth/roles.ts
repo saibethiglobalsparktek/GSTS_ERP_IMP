@@ -11,10 +11,10 @@ export const roleLabels: Record<ErpRole, string> = {
 }
 
 export const roleRoutes: Record<ErpRole, string[]> = {
-  admin: ['/', '/inventory', '/purchasing', '/payables', '/users', '/orders', '/invoices', '/customers', '/leads', '/field-services', '/service-requests', '/assets', '/contracts'],
+  admin: ['/', '/inventory', '/inventory/categories', '/inventory/warehouses', '/purchasing', '/payables', '/users', '/orders', '/invoices', '/customers', '/leads', '/field-services', '/service-requests', '/assets', '/contracts'],
   sales: ['/', '/orders', '/customers', '/leads', '/contracts'],
   procurement: ['/', '/purchasing', '/inventory'],
-  inventory: ['/', '/inventory', '/purchasing'],
+  inventory: ['/', '/inventory', '/inventory/categories', '/inventory/warehouses', '/purchasing'],
   finance: ['/', '/invoices', '/payables', '/customers', '/orders'],
   service_manager: ['/', '/field-services', '/service-requests', '/assets', '/contracts', '/customers', '/inventory'],
   field_tech: ['/', '/field-services', '/service-requests', '/assets', '/contracts', '/inventory'],

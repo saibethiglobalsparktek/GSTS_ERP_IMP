@@ -52,6 +52,33 @@ export function mapProduct(row) {
   }
 }
 
+export function mapWarehouse(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    isActive: Boolean(row.is_active),
+    line1: row.line1 ?? '',
+    line2: row.line2 ?? '',
+    city: row.city ?? '',
+    state: row.state ?? '',
+    postalCode: row.postal_code ?? '',
+    country: row.country ?? 'US',
+  }
+}
+
+export function mapProductCategory(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    parentId: row.parent_id ?? null,
+    parentName: row.parent_name ?? null,
+  }
+}
+
 export function mapOrder(row) {
   if (!row) return null
   return {

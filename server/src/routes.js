@@ -13,6 +13,8 @@ import {
   mapOrderLine,
   mapPayment,
   mapProduct,
+  mapProductCategory,
+  mapWarehouse,
   mapServiceRequest,
   mapWorkOrder,
 } from './mappers.js'
@@ -89,6 +91,29 @@ router.use((req, res, next) => {
   return authenticate(req, res, () => authorize(req, res, next))
 })
 
+async function validateCategoryParent(connection, parentId, categoryId = null) {
+  if (!parentId) return
+  const visited = new Set()
+  let currentId = parentId
+  while (currentId) {
+    if (currentId === categoryId) {
+      throw Object.assign(new Error('A category cannot be its own parent'), { status: 400 })
+    }
+    if (visited.has(currentId)) {
+      throw Object.assign(new Error('Category hierarchy contains a cycle'), { status: 409 })
+    }
+    visited.add(currentId)
+    const [rows] = await connection.execute(
+      'SELECT parent_id FROM product_categories WHERE id=:id AND org_id=:org LIMIT 1',
+      { id: currentId, org: ORG_ID },
+    )
+    if (!rows[0]) {
+      throw Object.assign(new Error('Parent category not found'), { status: 400 })
+    }
+    currentId = rows[0].parent_id
+  }
+}
+
 router.use((req, res, next) => {
   if (!req.user || req.method === 'GET' || req.path.startsWith('/auth/')) return next()
   res.on('finish', () => {
@@ -126,9 +151,130 @@ router.get('/audit-log', asyncHandler(async (_req, res) => {
   res.json(rows)
 }))
 
-router.get('/warehouses', asyncHandler(async (_req, res) => {
-  const rows = await query('SELECT code,name FROM warehouses WHERE org_id=:org AND is_active=1 ORDER BY name', { org: ORG_ID })
-  res.json(rows)
+router.get('/warehouses', asyncHandler(async (req, res) => {
+  const includeInactive = req.query.includeInactive === 'true'
+  const rows = await query(
+    `SELECT w.id,w.code,w.name,w.is_active,
+            a.line1,a.line2,a.city,a.state,a.postal_code,a.country
+     FROM warehouses w LEFT JOIN addresses a ON a.id=w.address_id
+     WHERE w.org_id=:org ${includeInactive ? '' : 'AND w.is_active=1'}
+     ORDER BY w.name`,
+    { org: ORG_ID },
+  )
+  res.json(rows.map(mapWarehouse))
+}))
+
+router.post('/warehouses', asyncHandler(async (req, res) => {
+  const code = String(req.body?.code || '').trim().toUpperCase()
+  const name = String(req.body?.name || '').trim()
+  const line1 = String(req.body?.line1 || '').trim()
+  const city = String(req.body?.city || '').trim()
+  const country = String(req.body?.country || 'US').trim().toUpperCase()
+  if (!code || !name || !line1 || !city) {
+    return res.status(400).json({ error: 'Warehouse code, name, address line, and city are required' })
+  }
+  if (code.length > 32 || name.length > 150 || country.length !== 2) {
+    return res.status(400).json({ error: 'Warehouse code, name, or country is invalid' })
+  }
+  const duplicate = await query(
+    'SELECT id FROM warehouses WHERE org_id=:org AND code=:code LIMIT 1',
+    { org: ORG_ID, code },
+  )
+  if (duplicate.length) return res.status(409).json({ error: `Warehouse code ${code} already exists` })
+  const id = uuid()
+  const addressId = uuid()
+  await inTransaction(async (connection) => {
+    await connection.execute(
+      `INSERT INTO addresses (id,line1,line2,city,state,postal_code,country)
+       VALUES (:id,:line1,:line2,:city,:state,:postalCode,:country)`,
+      {
+        id: addressId,
+        line1,
+        line2: String(req.body?.line2 || '').trim() || null,
+        city,
+        state: String(req.body?.state || '').trim() || null,
+        postalCode: String(req.body?.postalCode || '').trim() || null,
+        country,
+      },
+    )
+    await connection.execute(
+      'INSERT INTO warehouses (id,org_id,code,name,address_id,is_active) VALUES (:id,:org,:code,:name,:address,:active)',
+      { id, org: ORG_ID, code, name, address: addressId, active: req.body?.isActive === false ? 0 : 1 },
+    )
+  })
+  const rows = await query(
+    `SELECT w.id,w.code,w.name,w.is_active,a.line1,a.line2,a.city,a.state,a.postal_code,a.country
+     FROM warehouses w LEFT JOIN addresses a ON a.id=w.address_id WHERE w.id=:id`,
+    { id },
+  )
+  res.status(201).json(mapWarehouse(rows[0]))
+}))
+
+router.patch('/warehouses/:id', asyncHandler(async (req, res) => {
+  const id = req.params.id
+  const name = String(req.body?.name || '').trim()
+  const line1 = String(req.body?.line1 || '').trim()
+  const city = String(req.body?.city || '').trim()
+  const country = String(req.body?.country || 'US').trim().toUpperCase()
+  if (!name || !line1 || !city) {
+    return res.status(400).json({ error: 'Warehouse name, address line, and city are required' })
+  }
+  if (name.length > 150 || country.length !== 2) {
+    return res.status(400).json({ error: 'Warehouse name or country is invalid' })
+  }
+  await inTransaction(async (connection) => {
+    const [warehouses] = await connection.execute(
+      'SELECT address_id FROM warehouses WHERE id=:id AND org_id=:org LIMIT 1',
+      { id, org: ORG_ID },
+    )
+    if (!warehouses[0]) throw Object.assign(new Error('Warehouse not found'), { status: 404 })
+    const addressId = warehouses[0].address_id || uuid()
+    if (warehouses[0].address_id) {
+      await connection.execute(
+        `UPDATE addresses SET line1=:line1,line2=:line2,city=:city,state=:state,
+           postal_code=:postalCode,country=:country WHERE id=:id`,
+        {
+          id: addressId,
+          line1,
+          line2: String(req.body?.line2 || '').trim() || null,
+          city,
+          state: String(req.body?.state || '').trim() || null,
+          postalCode: String(req.body?.postalCode || '').trim() || null,
+          country,
+        },
+      )
+    } else {
+      await connection.execute(
+        `INSERT INTO addresses (id,line1,line2,city,state,postal_code,country)
+         VALUES (:id,:line1,:line2,:city,:state,:postalCode,:country)`,
+        {
+          id: addressId,
+          line1,
+          line2: String(req.body?.line2 || '').trim() || null,
+          city,
+          state: String(req.body?.state || '').trim() || null,
+          postalCode: String(req.body?.postalCode || '').trim() || null,
+          country,
+        },
+      )
+    }
+    await connection.execute(
+      'UPDATE warehouses SET name=:name,address_id=:address,is_active=:active WHERE id=:id AND org_id=:org',
+      {
+        id,
+        org: ORG_ID,
+        name,
+        address: addressId,
+        active: req.body?.isActive === false ? 0 : 1,
+      },
+    )
+  })
+  const rows = await query(
+    `SELECT w.id,w.code,w.name,w.is_active,a.line1,a.line2,a.city,a.state,a.postal_code,a.country
+     FROM warehouses w LEFT JOIN addresses a ON a.id=w.address_id WHERE w.id=:id`,
+    { id },
+  )
+  res.json(mapWarehouse(rows[0]))
 }))
 
 router.post('/users', asyncHandler(async (req, res) => {
@@ -365,6 +511,114 @@ router.patch('/customers/:id', asyncHandler(async (req, res) => {
 
 // ---- Products / Inventory ----
 router.get(
+  '/product-categories',
+  asyncHandler(async (_req, res) => {
+    const rows = await query(
+      `SELECT pc.id, pc.parent_id, pc.name, pc.code, parent.name AS parent_name
+       FROM product_categories pc
+       LEFT JOIN product_categories parent ON parent.id = pc.parent_id
+       WHERE pc.org_id = :org
+       ORDER BY pc.name`,
+      { org: ORG_ID },
+    )
+    res.json(rows.map(mapProductCategory))
+  }),
+)
+
+router.post(
+  '/product-categories',
+  asyncHandler(async (req, res) => {
+    const name = String(req.body?.name || '').trim()
+    const code = String(req.body?.code || '').trim().toUpperCase()
+    const parentId = String(req.body?.parentId || '').trim() || null
+    if (!name || !code) return res.status(400).json({ error: 'Category name and code are required' })
+    if (name.length > 150 || code.length > 32) return res.status(400).json({ error: 'Category name or code is too long' })
+    const duplicate = await query(
+      'SELECT id FROM product_categories WHERE org_id=:org AND code=:code LIMIT 1',
+      { org: ORG_ID, code },
+    )
+    if (duplicate.length) return res.status(409).json({ error: `Category code ${code} already exists` })
+    const id = uuid()
+    await inTransaction(async (connection) => {
+      await validateCategoryParent(connection, parentId)
+      await connection.execute(
+        'INSERT INTO product_categories (id,org_id,parent_id,name,code) VALUES (:id,:org,:parent,:name,:code)',
+        { id, org: ORG_ID, parent: parentId, name, code },
+      )
+    })
+    const rows = await query(
+      `SELECT pc.id, pc.parent_id, pc.name, pc.code, parent.name AS parent_name
+       FROM product_categories pc LEFT JOIN product_categories parent ON parent.id=pc.parent_id
+       WHERE pc.id=:id`,
+      { id },
+    )
+    res.status(201).json(mapProductCategory(rows[0]))
+  }),
+)
+
+router.patch(
+  '/product-categories/:id',
+  asyncHandler(async (req, res) => {
+    const id = req.params.id
+    const name = String(req.body?.name || '').trim()
+    const code = String(req.body?.code || '').trim().toUpperCase()
+    const parentId = String(req.body?.parentId || '').trim() || null
+    if (!name || !code) return res.status(400).json({ error: 'Category name and code are required' })
+    if (name.length > 150 || code.length > 32) return res.status(400).json({ error: 'Category name or code is too long' })
+    const duplicate = await query(
+      'SELECT id FROM product_categories WHERE org_id=:org AND code=:code AND id<>:id LIMIT 1',
+      { org: ORG_ID, code, id },
+    )
+    if (duplicate.length) return res.status(409).json({ error: `Category code ${code} already exists` })
+    await inTransaction(async (connection) => {
+      const [categories] = await connection.execute(
+        'SELECT id FROM product_categories WHERE id=:id AND org_id=:org LIMIT 1',
+        { id, org: ORG_ID },
+      )
+      if (!categories[0]) throw Object.assign(new Error('Category not found'), { status: 404 })
+      await validateCategoryParent(connection, parentId, id)
+      await connection.execute(
+        'UPDATE product_categories SET parent_id=:parent,name=:name,code=:code WHERE id=:id AND org_id=:org',
+        { id, org: ORG_ID, parent: parentId, name, code },
+      )
+    })
+    const rows = await query(
+      `SELECT pc.id, pc.parent_id, pc.name, pc.code, parent.name AS parent_name
+       FROM product_categories pc LEFT JOIN product_categories parent ON parent.id=pc.parent_id
+       WHERE pc.id=:id`,
+      { id },
+    )
+    res.json(mapProductCategory(rows[0]))
+  }),
+)
+
+router.delete(
+  '/product-categories/:id',
+  asyncHandler(async (req, res) => {
+    const id = req.params.id
+    await inTransaction(async (connection) => {
+      const [categories] = await connection.execute(
+        'SELECT id FROM product_categories WHERE id=:id AND org_id=:org LIMIT 1',
+        { id, org: ORG_ID },
+      )
+      if (!categories[0]) throw Object.assign(new Error('Category not found'), { status: 404 })
+      const [children] = await connection.execute(
+        'SELECT id FROM product_categories WHERE parent_id=:id AND org_id=:org LIMIT 1',
+        { id, org: ORG_ID },
+      )
+      if (children[0]) throw Object.assign(new Error('Move or delete subcategories before deleting this category'), { status: 409 })
+      const [products] = await connection.execute(
+        'SELECT id FROM products WHERE category_id=:id AND org_id=:org LIMIT 1',
+        { id, org: ORG_ID },
+      )
+      if (products[0]) throw Object.assign(new Error('Category is assigned to one or more products'), { status: 409 })
+      await connection.execute('DELETE FROM product_categories WHERE id=:id AND org_id=:org', { id, org: ORG_ID })
+    })
+    res.status(204).end()
+  }),
+)
+
+router.get(
   '/products',
   asyncHandler(async (_req, res) => {
     const rows = await query(
@@ -383,6 +637,7 @@ router.post(
     const qty = Number(body.qtyOnHand || 0)
     const sku = String(body.sku || '').trim()
     const name = String(body.name || '').trim()
+    const categoryId = String(body.categoryId || '').trim()
     if (!sku || !name) return res.status(400).json({ error: 'SKU and name are required' })
     if (!Number.isFinite(qty) || qty < 0) return res.status(400).json({ error: 'Initial quantity cannot be negative' })
     const warehouseCode = body.warehouse || 'WH-WEST'
@@ -391,17 +646,26 @@ router.post(
       { org: ORG_ID, sku },
     )
     if (existing.length) return res.status(409).json({ error: `SKU ${sku} already exists. Choose a different SKU.` })
+    let categoryName = String(body.category || '').trim() || 'Controllers'
+    if (categoryId) {
+      const categories = await query(
+        'SELECT id,name FROM product_categories WHERE id=:id AND org_id=:org LIMIT 1',
+        { id: categoryId, org: ORG_ID },
+      )
+      if (!categories[0]) return res.status(400).json({ error: 'Category not found' })
+      categoryName = categories[0].name
+    }
     await inTransaction(async (connection) => {
       await connection.execute(
         `INSERT INTO products
-         (id, org_id, sku, name, category_name, product_type, uom, unit_cost, list_price,
+         (id, org_id, sku, name, category_id, category_name, product_type, uom, unit_cost, list_price,
           reorder_point, qty_on_hand, qty_reserved, warehouse_code, is_serialized)
          VALUES
-         (:id, :org, :sku, :name, :category, 'stock', 'EA', :unitCost, :listPrice,
+         (:id, :org, :sku, :name, :categoryId, :category, 'stock', 'EA', :unitCost, :listPrice,
           :reorderPoint, :qtyOnHand, 0, :warehouse, 0)`,
         {
           id, org: ORG_ID, sku, name,
-          category: body.category || 'Controllers', unitCost: Number(body.unitCost || 0),
+          categoryId: categoryId || null, category: categoryName, unitCost: Number(body.unitCost || 0),
           listPrice: Number(body.listPrice || 0), reorderPoint: Number(body.reorderPoint || 0),
           qtyOnHand: qty, warehouse: warehouseCode,
         },

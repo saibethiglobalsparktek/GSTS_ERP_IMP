@@ -13,6 +13,7 @@ import type {
   PurchaseOrderLine,
   VendorInvoice,
   Product,
+  ProductCategory,
   SalesOrder,
   ServiceContract,
   ServiceRequest,
@@ -63,7 +64,12 @@ export const api = {
   getUsers: () => request<ErpUser[]>('/users'),
   createUser: (body: Record<string, unknown>) =>
     request<ErpUser>('/users', { method: 'POST', body: JSON.stringify(body) }),
-  getWarehouses: () => request<Warehouse[]>('/warehouses'),
+  getWarehouses: (includeInactive = false) =>
+    request<Warehouse[]>(`/warehouses${includeInactive ? '?includeInactive=true' : ''}`),
+  createWarehouse: (body: Partial<Warehouse>) =>
+    request<Warehouse>('/warehouses', { method: 'POST', body: JSON.stringify(body) }),
+  updateWarehouse: (id: string, body: Partial<Warehouse>) =>
+    request<Warehouse>(`/warehouses/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   health: () => request<{ status: string }>('/health'),
   dashboard: () => request<DashboardStats>('/dashboard'),
   getLeadDashboard: () => request<LeadDashboard>('/lead-dashboard'),
@@ -88,6 +94,13 @@ export const api = {
   getProducts: () => request<Product[]>('/products'),
   createProduct: (body: Record<string, unknown>) =>
     request<Product>('/products', { method: 'POST', body: JSON.stringify(body) }),
+  getProductCategories: () => request<ProductCategory[]>('/product-categories'),
+  createProductCategory: (body: Partial<ProductCategory>) =>
+    request<ProductCategory>('/product-categories', { method: 'POST', body: JSON.stringify(body) }),
+  updateProductCategory: (id: string, body: Partial<ProductCategory>) =>
+    request<ProductCategory>(`/product-categories/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteProductCategory: (id: string) =>
+    request<void>(`/product-categories/${id}`, { method: 'DELETE' }),
 
   getOrders: () => request<SalesOrder[]>('/orders'),
   getOrderLines: (orderId: string) => request<OrderLine[]>(`/orders/${orderId}/lines`),

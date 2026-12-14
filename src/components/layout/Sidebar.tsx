@@ -12,6 +12,7 @@ import {
   PackageSearch,
   Receipt,
   ShoppingCart,
+  Tags,
   Users,
   UserCog,
   Wrench,
@@ -32,7 +33,9 @@ const sections: { label: string; items: NavItem[] }[] = [
   {
     label: 'Supply chain & finance',
     items: [
-      { to: '/inventory', label: 'Inventory', icon: Boxes },
+      { to: '/inventory', label: 'Inventory', icon: Boxes, end: true },
+      { to: '/inventory/categories', label: 'Categories', icon: Tags },
+      { to: '/inventory/warehouses', label: 'Warehouses', icon: HardDrive },
       { to: '/purchasing', label: 'Purchasing', icon: ShoppingCart },
       { to: '/orders', label: 'Orders', icon: ClipboardList },
       { to: '/invoices', label: 'Invoices', icon: FileText },

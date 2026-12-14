@@ -45,6 +45,14 @@ export interface Product {
   status: 'in_stock' | 'low_stock' | 'out_of_stock'
 }
 
+export interface ProductCategory {
+  id: string
+  name: string
+  code: string
+  parentId: string | null
+  parentName: string | null
+}
+
 export interface SalesOrder {
   id: string
   orderNo: string
@@ -282,4 +290,15 @@ export interface ErpUser {
   isActive: boolean | number
 }
 
-export interface Warehouse { code: string; name: string }
+export interface Warehouse {
+  id: string
+  code: string
+  name: string
+  isActive: boolean
+  line1: string
+  line2: string
+  city: string
+  state: string
+  postalCode: string
+  country: string
+}

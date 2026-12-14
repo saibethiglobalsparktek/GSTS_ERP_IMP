@@ -8,7 +8,7 @@ import { Modal } from '../components/ui/Modal'
 import { api } from '../api/client'
 import { formatIndiaDateTime } from '../utils/format'
 import { formatCurrencyPrecise } from '../utils/format'
-import type { InventoryTransaction, Product, Warehouse } from '../types'
+import type { InventoryTransaction, Product, ProductCategory, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
 
@@ -20,6 +20,7 @@ export function Inventory() {
   const [items, setItems] = useState<Product[]>([])
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [categories, setCategories] = useState<ProductCategory[]>([])
   const setError = useToastMessage('error')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -32,7 +33,7 @@ export function Inventory() {
   const [form, setForm] = useState({
     sku: '',
     name: '',
-    category: 'Controllers',
+    categoryId: '',
     listPrice: '',
     unitCost: '',
     qtyOnHand: '',
@@ -43,11 +44,21 @@ export function Inventory() {
   async function load() {
     try {
       setError(null)
-      const [products, movements, warehouseRows] = await Promise.all([api.getProducts(), api.getInventoryTransactions(), api.getWarehouses()])
+      const [products, movements, warehouseRows, categoryRows] = await Promise.all([
+        api.getProducts(),
+        api.getInventoryTransactions(),
+        api.getWarehouses(),
+        api.getProductCategories(),
+      ])
       setItems(products)
       setTransactions(movements)
       setWarehouses(warehouseRows)
-      setForm((current) => ({ ...current, warehouse: current.warehouse || warehouseRows[0]?.code || '' }))
+      setCategories(categoryRows)
+      setForm((current) => ({
+        ...current,
+        warehouse: current.warehouse || warehouseRows[0]?.code || '',
+        categoryId: current.categoryId || categoryRows[0]?.id || '',
+      }))
       setAdjustment((current) => ({ ...current, productId: current.productId || products[0]?.id || '' }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load inventory')
@@ -96,6 +107,10 @@ export function Inventory() {
       setAlertMessage('SKU and name are required')
       return
     }
+    if (!form.categoryId) {
+      setAlertMessage('Select a category')
+      return
+    }
     if (items.some((item) => item.sku.trim().toLowerCase() === sku.toLowerCase())) {
       setAlertMessage(`SKU ${sku} already exists. Choose a different SKU.`)
       return
@@ -106,7 +121,7 @@ export function Inventory() {
       const created = await api.createProduct({
         sku,
         name,
-        category: form.category,
+        categoryId: form.categoryId,
         listPrice: Number(form.listPrice || 0),
         unitCost: Number(form.unitCost || 0),
         qtyOnHand: Number(form.qtyOnHand || 0),
@@ -306,13 +321,11 @@ export function Inventory() {
           <div className="form-row">
             <label>Category</label>
             <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              value={form.categoryId}
+              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
             >
-              <option>Controllers</option>
-              <option>Sensors</option>
-              <option>Spare Parts</option>
-              <option>Services</option>
+              <option value="">Select category</option>
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.name} ({category.code})</option>)}
             </select>
           </div>
           <div className="form-row">
@@ -358,6 +371,7 @@ export function Inventory() {
           </div>
         </div>
       </Modal>}
+
       {canManageStock && <Modal title="Stock adjustment" open={adjustmentOpen} onClose={() => setAdjustmentOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(false)}>Cancel</button>
         <button className="btn btn-primary" type="button" onClick={() => void adjustStock()}>Post adjustment</button>
