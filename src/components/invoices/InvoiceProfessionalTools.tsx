@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Download, Mail, Printer, FileDown } from 'lucide-react'
+import { Download, Mail, Printer } from 'lucide-react'
 import { api } from '../../api/client'
 import { Modal } from '../ui/Modal'
-import { dateInputValue } from '../../utils/dateInput'
-import { formatCurrencyPrecise } from '../../utils/format'
 import type { Invoice, InvoicingSettings } from '../../types'
 
 type Props = {
@@ -15,14 +13,14 @@ type Props = {
 }
 
 export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError, onInvoiceCreated }: Props) {
-  const [settings, setSettings] = useState<InvoicingSettings | null>(null)
+  const [, setSettings] = useState<InvoicingSettings | null>(null)
   const [emailOpen, setEmailOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [history, setHistory] = useState<Array<Record<string, unknown>>>([])
   const [reminders, setReminders] = useState<Array<Record<string, unknown>>>([])
   const [saving, setSaving] = useState(false)
-  const [fromDate, setFromDate] = useState(dateInputValue(-90))
-  const [toDate, setToDate] = useState(dateInputValue(0))
+  // const [fromDate, setFromDate] = useState(dateInputValue(-90))
+  // const [toDate, setToDate] = useState(dateInputValue(0))
   const [emailForm, setEmailForm] = useState({ toEmail: '', subject: '', message: '' })
   const [settingsForm, setSettingsForm] = useState({
     gstin: '', pan: '', stateCode: '', taxRegime: 'gst_in', invoicePrefix: 'INV', draftPrefix: 'DRAFT',
@@ -120,7 +118,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
     }
   }
 
-  async function sendReminder() {
+  /* async function sendReminder() {
     if (!invoice || saving) return
     setSaving(true)
     try {
@@ -137,9 +135,9 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
     } finally {
       setSaving(false)
     }
-  }
+  } */
 
-  async function createCreditNote() {
+  /* async function createCreditNote() {
     if (!invoice || saving) return
     const reason = window.prompt('Credit reason', 'Invoice correction / sales return') || 'Invoice correction'
     if (!window.confirm(`Create a credit note against ${invoice.invoiceNo}? It will require approval before credit is applied.`)) return
@@ -159,7 +157,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
     } finally {
       setSaving(false)
     }
-  }
+  } */
 
   async function approveSelectedCreditNote(decision: 'approve' | 'reject') {
     if (!invoice || saving) return
@@ -179,7 +177,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
     }
   }
 
-  async function exportReport(kind: 'invoices' | 'credit-notes' | 'gstr1' | 'gstr3b') {
+  /* async function exportReport(kind: 'invoices' | 'credit-notes' | 'gstr1' | 'gstr3b') {
     try {
       const blob = await api.exportGstRegister(kind, fromDate, toDate, 'csv') as Blob
       const url = URL.createObjectURL(blob)
@@ -192,7 +190,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Export failed')
     }
-  }
+  } */
 
   async function saveSettings() {
     setSaving(true)
@@ -218,21 +216,21 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
         {canManage ? (
           <>
             <button className="btn btn-secondary" type="button" disabled={!invoice} onClick={() => setEmailOpen(true)}><Mail size={14} /> Email</button>
-            <button className="btn btn-secondary" type="button" disabled={!invoice || invoice.status === 'draft' || invoice.documentType === 'credit_note'} onClick={() => void createCreditNote()}>Credit note</button>
+            {/* <button className="btn btn-secondary" type="button" disabled={!invoice || invoice.status === 'draft' || invoice.documentType === 'credit_note'} onClick={() => void createCreditNote()}>Credit note</button> */}
             {invoice?.documentType === 'credit_note' && invoice.approvalStatus === 'pending_approval' ? (
               <>
                 <button className="btn btn-primary" type="button" disabled={saving} onClick={() => void approveSelectedCreditNote('approve')}>Approve CN</button>
                 <button className="btn btn-secondary" type="button" disabled={saving} onClick={() => void approveSelectedCreditNote('reject')}>Reject CN</button>
               </>
             ) : null}
-            <button className="btn btn-secondary" type="button" onClick={() => setSettingsOpen(true)}>GST / numbering</button>
+            {/* <button className="btn btn-secondary" type="button" onClick={() => setSettingsOpen(true)}>GST / numbering</button> */}
           </>
         ) : null}
       </div>
 
       {invoice ? (
         <div className="stack" style={{ marginTop: '0.75rem' }}>
-          <div className="lead-contact-grid">
+          {/* <div className="lead-contact-grid">
             <div><small>Document type</small><span>{invoice.documentType || 'tax_invoice'}</span></div>
             <div><small>GSTIN (customer)</small><span className="mono">{invoice.customerGstin || '—'}</span></div>
             <div><small>Place of supply</small><span>{invoice.placeOfSupply || '—'}</span></div>
@@ -245,7 +243,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
             <div><small>CESS</small><span>{formatCurrencyPrecise(invoice.cessAmount || 0)}</span></div>
             <div><small>Payment link</small><span className="mono">{invoice.paymentLinkUrl ? 'Available' : '—'}</span></div>
             <div><small>Email opens / clicks</small><span>{invoice.emailOpenCount || 0} / {invoice.emailClickCount || 0}</span></div>
-          </div>
+          </div> */}
 
           <div className="invoice-detail-section">
             <h3>Email & reminder history</h3>
@@ -270,16 +268,16 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
                 Reminders: {reminders.map((r) => `${String(r.status)} (${String(r.scheduledFor || '').slice(0, 10)})`).join(', ')}
               </p>
             ) : null}
-            {canManage && invoice ? (
+            {/* {canManage && invoice ? (
               <button className="btn btn-secondary" type="button" style={{ marginTop: '0.5rem' }} disabled={saving} onClick={() => void sendReminder()}>
                 Send payment reminder
               </button>
-            ) : null}
+            ) : null} */}
           </div>
         </div>
       ) : null}
 
-      <div className="invoice-detail-section" style={{ marginTop: '1rem' }}>
+      {/* <div className="invoice-detail-section" style={{ marginTop: '1rem' }}>
         <h3>GST registers & returns</h3>
         <div className="form-grid" style={{ marginBottom: '0.75rem' }}>
           <div className="form-row"><label>From</label><input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
@@ -296,7 +294,7 @@ export function InvoiceProfessionalTools({ invoice, canManage, onNotice, onError
             Tax regime: {settings.organization.taxRegime} · Prefix {settings.organization.invoicePrefix}/{settings.organization.draftPrefix} · Branch {settings.organization.branchCode} · {settings.taxRules.length} tax rules
           </p>
         ) : null}
-      </div>
+      </div> */}
 
       <Modal title="Email invoice" open={emailOpen} onClose={() => setEmailOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setEmailOpen(false)}>Cancel</button>

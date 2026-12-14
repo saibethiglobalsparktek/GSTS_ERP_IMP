@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { lazy, Suspense } from 'react'
+// import { lazy, Suspense } from 'react'
 import { AppShell } from './components/layout/AppShell'
 import { Dashboard } from './pages/Dashboard'
 import { Inventory } from './pages/Inventory'
@@ -20,7 +20,7 @@ import { canAccessRoute, homeRoute } from './auth/roles'
 import type { ErpRole } from './types'
 import type { ReactNode } from 'react'
 
-const Receivables = lazy(() => import('./pages/Receivables').then((module) => ({ default: module.Receivables })))
+// const Receivables = lazy(() => import('./pages/Receivables').then((module) => ({ default: module.Receivables })))
 
 function ModuleRoute({ path, roles, children }: { path: string; roles: ErpRole[]; children: ReactNode }) {
   const { user } = useAuth()
@@ -39,7 +39,7 @@ export default function App() {
         <Route path="users" element={<ModuleRoute path="/users" roles={['admin']}><Users /></ModuleRoute>} />
         <Route path="orders" element={<ModuleRoute path="/orders" roles={['admin', 'sales', 'finance']}><Orders /></ModuleRoute>} />
         <Route path="invoices" element={<ModuleRoute path="/invoices" roles={['admin', 'finance']}><Invoices /></ModuleRoute>} />
-        <Route path="receivables" element={<Suspense fallback={<div className="empty">Loading accounts receivable…</div>}><ModuleRoute path="/receivables" roles={['admin', 'finance']}><Receivables /></ModuleRoute></Suspense>} />
+        {/* <Route path="receivables" element={<Suspense fallback={<div className="empty">Loading accounts receivable…</div>}><ModuleRoute path="/receivables" roles={['admin', 'finance']}><Receivables /></ModuleRoute></Suspense>} /> */}
         <Route path="payables" element={<ModuleRoute path="/payables" roles={['admin', 'finance']}><Payables /></ModuleRoute>} />
         <Route path="customers" element={<ModuleRoute path="/customers" roles={['admin', 'sales', 'finance', 'service_manager']}><Customers /></ModuleRoute>} />
         <Route path="leads" element={<ModuleRoute path="/leads" roles={['admin', 'sales']}><Leads /></ModuleRoute>} />

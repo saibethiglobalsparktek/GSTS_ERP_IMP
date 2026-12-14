@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
 import { api } from '../../api/client'
 import { Modal } from '../ui/Modal'
 import { dateInputValue } from '../../utils/dateInput'
-import { formatCurrencyPrecise, formatDate } from '../../utils/format'
+import { formatCurrencyPrecise } from '../../utils/format'
 import type { Customer, CustomerPayment, Invoice } from '../../types'
 
 type Props = {
@@ -15,12 +14,12 @@ type Props = {
   onPaymentsChanged?: () => void
 }
 
-export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice, onError, onPaymentsChanged }: Props) {
-  const [payments, setPayments] = useState<CustomerPayment[]>([])
-  const [refunds, setRefunds] = useState<Array<Record<string, unknown>>>([])
-  const [statements, setStatements] = useState<Array<Record<string, unknown>>>([])
+export function AdvancedPaymentsPanel({ customers, invoices, onNotice, onError, onPaymentsChanged }: Props) {
+  const [, setPayments] = useState<CustomerPayment[]>([])
+  const [, setRefunds] = useState<Array<Record<string, unknown>>>([])
+  const [, setStatements] = useState<Array<Record<string, unknown>>>([])
   const [bankAccounts, setBankAccounts] = useState<Array<Record<string, unknown>>>([])
-  const [statementLines, setStatementLines] = useState<Array<Record<string, unknown>>>([])
+  const [, setStatementLines] = useState<Array<Record<string, unknown>>>([])
   const [selectedStatementId, setSelectedStatementId] = useState('')
   const [open, setOpen] = useState(false)
   const [creditOpen, setCreditOpen] = useState(false)
@@ -113,7 +112,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     }
   }
 
-  async function openReceipt(paymentId: string, download = false) {
+  /* async function openReceipt(paymentId: string, download = false) {
     try {
       const blob = await api.fetchPaymentReceiptPdf(paymentId, download)
       const url = URL.createObjectURL(blob)
@@ -128,9 +127,9 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Receipt failed')
     }
-  }
+  } */
 
-  async function reversePayment(payment: CustomerPayment) {
+  /* async function reversePayment(payment: CustomerPayment) {
     if (!window.confirm(`Reverse payment ${payment.paymentNo}?`)) return
     try {
       await api.reverseCustomerPayment(payment.id, { reason: 'Manual reversal' })
@@ -140,7 +139,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Reversal failed')
     }
-  }
+  } */
 
   async function applyCredit() {
     setSaving(true)
@@ -177,7 +176,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     }
   }
 
-  async function authorizeRefund(id: string, decision: 'approve' | 'reject') {
+  /* async function authorizeRefund(id: string, decision: 'approve' | 'reject') {
     try {
       await api.authorizePaymentRefund(id, { decision })
       onNotice(`Refund ${decision === 'approve' ? 'authorized' : 'rejected'}`)
@@ -185,7 +184,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Authorization failed')
     }
-  }
+  } */
 
   async function importStatement() {
     setSaving(true)
@@ -216,7 +215,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     }
   }
 
-  async function matchLine(lineId: string, paymentId: string) {
+  /* async function matchLine(lineId: string, paymentId: string) {
     try {
       await api.matchBankStatementLine(lineId, paymentId)
       onNotice('Bank line matched')
@@ -224,23 +223,23 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Match failed')
     }
-  }
+  } */
 
   return (
     <section className="panel" style={{ marginTop: '1rem' }}>
       <div className="panel-header">
-        <h2>Payments, credits & bank reconciliation</h2>
-        {canManage ? (
+        {/* <h2>Payments, credits & bank reconciliation</h2> */}
+        {/* {canManage ? (
           <div className="invoice-actions" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
             <button className="btn btn-primary" type="button" onClick={() => setOpen(true)}>Receive payment</button>
             <button className="btn btn-secondary" type="button" onClick={() => setCreditOpen(true)}>Apply credit</button>
             <button className="btn btn-secondary" type="button" onClick={() => setRefundOpen(true)}>Request refund</button>
             <button className="btn btn-secondary" type="button" onClick={() => setImportOpen(true)}>Import bank statement</button>
           </div>
-        ) : null}
+        ) : null} */}
       </div>
 
-      <div className="table-wrap">
+      {/* <div className="table-wrap">
         <table className="data">
           <thead>
             <tr>
@@ -274,9 +273,9 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
             {!payments.length ? <tr><td colSpan={7}>No customer payments yet.</td></tr> : null}
           </tbody>
         </table>
-      </div>
+      </div> */}
 
-      <div className="grid-2" style={{ marginTop: '1rem' }}>
+      {/* <div className="grid-2" style={{ marginTop: '1rem' }}>
         <div>
           <h3>Refund authorizations</h3>
           <div className="table-wrap">
@@ -340,7 +339,7 @@ export function AdvancedPaymentsPanel({ customers, invoices, canManage, onNotice
             </table>
           </div>
         </div>
-      </div>
+      </div> */}
 
       <Modal title="Receive customer payment" open={open} onClose={() => setOpen(false)} footer={<>
         <button className="btn btn-secondary" type="button" onClick={() => setOpen(false)}>Cancel</button>
