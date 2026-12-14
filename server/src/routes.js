@@ -20,8 +20,8 @@ import {
 
 export const router = Router()
 
-function salesTaxRatePercent() {
-  const rate = Number(process.env.SALES_TAX_RATE_PERCENT ?? 8)
+function salesTaxRatePercent(requestedRate) {
+  const rate = Number(requestedRate ?? process.env.SALES_TAX_RATE_PERCENT ?? 8)
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
     throw Object.assign(new Error('SALES_TAX_RATE_PERCENT must be between 0 and 100'), { status: 500 })
   }
@@ -136,7 +136,7 @@ router.post('/users', asyncHandler(async (req, res) => {
   const { email, name, role, password } = req.body ?? {}
   const normalizedEmail = String(email || '').trim().toLowerCase()
   const fullName = String(name || '').trim()
-  if (!normalizedEmail || !fullName || !['admin', 'sales', 'inventory', 'finance', 'field_tech'].includes(role)) {
+  if (!normalizedEmail || !fullName || !['admin', 'sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)) {
     return res.status(400).json({ error: 'Provide a name, valid email, and supported role' })
   }
   const passwordHash = await hashPassword(password)
@@ -150,6 +150,29 @@ router.post('/users', asyncHandler(async (req, res) => {
     )
   })
   res.status(201).json({ id, email: normalizedEmail, name: fullName, role, isActive: true })
+}))
+
+router.patch('/users/:id', asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  const supportedRoles = ['admin', 'sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech']
+  if (body.role !== undefined && !supportedRoles.includes(body.role)) {
+    return res.status(400).json({ error: 'Unsupported role' })
+  }
+  if (body.isActive !== undefined && typeof body.isActive !== 'boolean') {
+    return res.status(400).json({ error: 'isActive must be a boolean' })
+  }
+  const [existing] = await query(
+    'SELECT id,email,full_name AS name,role,is_active AS isActive FROM users WHERE id=:id AND org_id=:org LIMIT 1',
+    { id: req.params.id, org: ORG_ID },
+  )
+  if (!existing) return res.status(404).json({ error: 'User not found' })
+  const role = body.role ?? existing.role
+  const isActive = body.isActive ?? Boolean(existing.isActive)
+  await query(
+    'UPDATE users SET role=:role,is_active=:isActive WHERE id=:id AND org_id=:org',
+    { role, isActive: isActive ? 1 : 0, id: req.params.id, org: ORG_ID },
+  )
+  res.json({ id: existing.id, email: existing.email, name: existing.name, role, isActive })
 }))
 
 function asyncHandler(fn) {
@@ -887,7 +910,7 @@ router.post(
         resolvedLines.push({ product, quantity, unitPrice, lineTotal, lineNo: index + 1 })
       }
       subtotal = roundMoney(subtotal)
-      const taxRate = salesTaxRatePercent()
+      const taxRate = salesTaxRatePercent(body.taxRate)
       const taxAmount = roundMoney(subtotal * taxRate / 100)
       const shippingAmount = Number(body.shippingAmount || 0)
       if (!Number.isFinite(shippingAmount) || shippingAmount < 0) throw Object.assign(new Error('Shipping cannot be negative'), { status: 400 })
@@ -1131,7 +1154,7 @@ router.post(
     })
     const invoiceNo = body.invoiceNo || `INV-${3100 + Number(countRows[0].c) + 1}`
     const requestedLines = Array.isArray(body.lines) ? body.lines : []
-    const taxRate = salesTaxRatePercent()
+    const taxRate = salesTaxRatePercent(body.taxRate)
     const resolvedLines = requestedLines.map((line, index) => {
       const quantity = positiveNumber(line.quantity, 'Line quantity')
       const unitPrice = Number(line.unitPrice)
@@ -1240,7 +1263,7 @@ router.patch('/invoices/:id', asyncHandler(async (req, res) => {
     let subtotal = Number(invoice.subtotal)
     let taxAmount = Number(invoice.tax_amount)
     let totalAmount = Number(invoice.total_amount)
-    const taxRate = salesTaxRatePercent()
+    const taxRate = salesTaxRatePercent(body.taxRate)
     const description = body.description != null
       ? String(body.description).slice(0, 255)
       : null

@@ -26,6 +26,19 @@ async function blobToBase64(blob: Blob) {
 export function Invoices() {
   const { user } = useAuth()
   const canManageInvoices = user.role === 'admin' || user.role === 'finance'
+  const [taxOpen, setTaxOpen] = useState(false)
+  const [taxConfig, setTaxConfig] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('forge-tax-config') || '') as {
+        scheme: 'GST' | 'CGST + SGST' | 'IGST' | 'None'
+        rate: number
+        effectiveDate: string
+        exemptDescription: string
+      }
+    } catch {
+      return { scheme: 'GST' as const, rate: 8, effectiveDate: dateInputValue(0), exemptDescription: '' }
+    }
+  })
   const [rows, setRows] = useState<Invoice[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [orders, setOrders] = useState<SalesOrder[]>([])
@@ -43,6 +56,11 @@ export function Invoices() {
   const [emailOpen, setEmailOpen] = useState(false)
   const [emailSending, setEmailSending] = useState(false)
   const [emailForm, setEmailForm] = useState({ to: '', subject: '', message: '' })
+  const [adjustmentOpen, setAdjustmentOpen] = useState(false)
+  const [adjustments, setAdjustments] = useState<{ id: string; invoiceId: string; type: 'credit' | 'debit'; amount: number; reason: string; date: string }[]>(() => {
+    try { return JSON.parse(localStorage.getItem('forge-invoice-adjustments') || '[]') } catch { return [] }
+  })
+  const [adjustmentForm, setAdjustmentForm] = useState({ type: 'credit' as 'credit' | 'debit', amount: '', reason: '', date: dateInputValue(0) })
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -183,7 +201,7 @@ export function Invoices() {
       || !Number.isFinite(discount) || discount < 0 || discount > 100
   })
   const validInvoiceDates = Boolean(form.invoiceDate && form.dueDate && form.dueDate >= form.invoiceDate)
-  const draftTax = draftSubtotal * 0.08
+  const draftTax = taxConfig.scheme === 'None' ? 0 : draftSubtotal * Number(taxConfig.rate || 0) / 100
   const canSubmitInvoice = createMode === 'from_order'
     ? Boolean(orderId)
     : editing
@@ -571,6 +589,7 @@ export function Invoices() {
           subtotal: Number(form.totalAmount || 0),
           description: form.description,
           notes: form.notes,
+          taxRate: taxConfig.scheme === 'None' ? 0 : Number(taxConfig.rate || 0),
         })
         setRows((prev) => prev.map((invoice) => (invoice.id === updated.id ? updated : invoice)))
         setSelectedId(updated.id)
@@ -585,6 +604,7 @@ export function Invoices() {
           description: form.description,
           notes: form.notes,
           asDraft,
+          taxRate: taxConfig.scheme === 'None' ? 0 : Number(taxConfig.rate || 0),
           lines: invoiceLines.filter((line) => line.productId || line.description.trim()).map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice || 0), discountPct: Number(line.discountPct || 0) })),
         })
         setRows((prev) => [created, ...prev])
@@ -680,12 +700,13 @@ export function Invoices() {
         title="Invoices"
         subtitle="Issue invoices, record payments, and follow outstanding balances."
         actions={
-          canManageInvoices ? (
+          canManageInvoices ? <>
+            <button className="btn btn-secondary" type="button" onClick={() => setTaxOpen(true)}>Tax settings</button>
             <button className="btn btn-primary" type="button" onClick={openCreate}>
               <Plus size={16} />
               Create invoice
             </button>
-          ) : undefined
+          </> : undefined
         }
       />
 
@@ -777,6 +798,7 @@ export function Invoices() {
                 <button className="invoice-toolbar-button" type="button" disabled={linesLoading} onClick={() => downloadInvoicePdf()}><Download size={16} /> Download PDF</button>
                 <button className="invoice-toolbar-button" type="button" disabled={linesLoading} onClick={() => printInvoice(selected)}><Printer size={16} /> Print</button>
                 <button className="invoice-toolbar-button" type="button" disabled={linesLoading} onClick={() => openEmailInvoice(selected)}><Mail size={16} /> Email invoice</button>
+                {canManageInvoices ? <button className="invoice-toolbar-button" type="button" onClick={() => { setAdjustmentForm({ type: 'credit', amount: '', reason: '', date: dateInputValue(0) }); setAdjustmentOpen(true) }}>Credit / debit note</button> : null}
               </div>
               {hasInvoiceWorkflowActions ? <div className="invoice-workflow-section">
                 <span className="invoice-workflow-label">Invoice actions</span>
@@ -823,6 +845,14 @@ export function Invoices() {
                 <div><small>Paid</small><strong>{formatCurrencyPrecise(selected.amountPaid)}</strong></div>
                 <div className="invoice-balance"><small>Balance due</small><strong>{formatCurrencyPrecise(selected.balanceDue)}</strong></div>
               </div>
+              {adjustments.filter((note) => note.invoiceId === selected.id).length > 0 ? (
+                <div className="invoice-detail-section">
+                  <h3>Credit &amp; debit notes</h3>
+                  <div className="table-wrap"><table className="data"><thead><tr><th>Type</th><th>Date</th><th>Reason</th><th>Amount</th></tr></thead><tbody>
+                    {adjustments.filter((note) => note.invoiceId === selected.id).map((note) => <tr key={note.id}><td>{note.type === 'credit' ? 'Credit note' : 'Debit note'}</td><td>{formatDate(note.date)}</td><td>{note.reason}</td><td>{formatCurrencyPrecise(note.amount)}</td></tr>)}
+                  </tbody></table></div>
+                </div>
+              ) : null}
               {selected.notes ? (
                 <div className="invoice-note"><small>Notes</small><div>{selected.notes}</div></div>
               ) : null}
@@ -1067,7 +1097,7 @@ export function Invoices() {
                   </div>)}
                   <div className="invoice-totals-preview">
                     <span>Subtotal <strong>{formatCurrencyPrecise(draftSubtotal)}</strong></span>
-                    <span>Tax (8%) <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
+                    <span>{taxConfig.scheme === 'None' ? 'Tax exempt' : `${taxConfig.scheme} (${taxConfig.rate}%)`} <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
                     <span>Total <strong>{formatCurrencyPrecise(draftSubtotal + draftTax)}</strong></span>
                   </div>
                 </div>
@@ -1101,6 +1131,28 @@ export function Invoices() {
       </Modal>
 
       <Modal
+        title="Advanced tax management"
+        open={taxOpen}
+        onClose={() => setTaxOpen(false)}
+        description="Configure GST, CGST/SGST, IGST, tax exemptions, and the effective tax rate."
+        footer={<>
+          <button className="btn btn-secondary" type="button" onClick={() => setTaxOpen(false)}>Cancel</button>
+          <button className="btn btn-primary" type="button" onClick={() => {
+            localStorage.setItem('forge-tax-config', JSON.stringify(taxConfig))
+            setTaxOpen(false)
+            setNotice('Tax configuration saved.')
+          }}>Save tax settings</button>
+        </>}
+      >
+        <div className="form-grid">
+          <div className="form-row"><label>Tax scheme</label><select value={taxConfig.scheme} onChange={(event) => setTaxConfig({ ...taxConfig, scheme: event.target.value as typeof taxConfig.scheme })}><option>GST</option><option>CGST + SGST</option><option>IGST</option><option>None</option></select></div>
+          <div className="form-row"><label>Tax rate %</label><input type="number" min="0" max="100" step="0.01" disabled={taxConfig.scheme === 'None'} value={taxConfig.rate} onChange={(event) => setTaxConfig({ ...taxConfig, rate: Number(event.target.value) })} /></div>
+          <div className="form-row"><label>Effective date</label><input type="date" value={taxConfig.effectiveDate} onChange={(event) => setTaxConfig({ ...taxConfig, effectiveDate: event.target.value })} /></div>
+          <div className="form-row"><label>Tax exemption / reason</label><input value={taxConfig.exemptDescription} onChange={(event) => setTaxConfig({ ...taxConfig, exemptDescription: event.target.value })} placeholder="For example: Export of services" /></div>
+        </div>
+      </Modal>
+
+      <Modal
         title={`Email invoice${selected ? ` · ${selected.invoiceNo}` : ''}`}
         open={emailOpen && Boolean(selected)}
         onClose={() => { if (!emailSending) setEmailOpen(false) }}
@@ -1119,6 +1171,30 @@ export function Invoices() {
             <div className="form-row"><label htmlFor="invoice-email-subject">Subject</label><input id="invoice-email-subject" value={emailForm.subject} onChange={(event) => setEmailForm({ ...emailForm, subject: event.target.value })} /></div>
             <div className="form-row"><label htmlFor="invoice-email-message">Message</label><textarea id="invoice-email-message" rows={7} value={emailForm.message} onChange={(event) => setEmailForm({ ...emailForm, message: event.target.value })} /></div>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Credit / debit note${selected ? ` · ${selected.invoiceNo}` : ''}`}
+        open={adjustmentOpen && Boolean(selected)}
+        onClose={() => setAdjustmentOpen(false)}
+        footer={<>
+          <button className="btn btn-secondary" type="button" onClick={() => setAdjustmentOpen(false)}>Cancel</button>
+          <button className="btn btn-primary" type="button" disabled={!selected || Number(adjustmentForm.amount) <= 0 || !adjustmentForm.reason.trim()} onClick={() => {
+            if (!selected) return
+            const next = [...adjustments, { id: `ADJ-${Date.now()}`, invoiceId: selected.id, type: adjustmentForm.type, amount: Number(adjustmentForm.amount), reason: adjustmentForm.reason.trim(), date: adjustmentForm.date }]
+            setAdjustments(next)
+            localStorage.setItem('forge-invoice-adjustments', JSON.stringify(next))
+            setAdjustmentOpen(false)
+            setNotice(`${adjustmentForm.type === 'credit' ? 'Credit' : 'Debit'} note recorded.`)
+          }}>Record adjustment</button>
+        </>}
+      >
+        <div className="form-grid">
+          <div className="form-row"><label>Adjustment type</label><select value={adjustmentForm.type} onChange={(event) => setAdjustmentForm({ ...adjustmentForm, type: event.target.value as 'credit' | 'debit' })}><option value="credit">Credit note</option><option value="debit">Debit note</option></select></div>
+          <div className="form-row"><label>Amount</label><input type="number" min="0.01" step="0.01" value={adjustmentForm.amount} onChange={(event) => setAdjustmentForm({ ...adjustmentForm, amount: event.target.value })} /></div>
+          <div className="form-row"><label>Adjustment date</label><input type="date" value={adjustmentForm.date} onChange={(event) => setAdjustmentForm({ ...adjustmentForm, date: event.target.value })} /></div>
+          <div className="form-row"><label>Reason</label><input value={adjustmentForm.reason} onChange={(event) => setAdjustmentForm({ ...adjustmentForm, reason: event.target.value })} placeholder="Returns, discount, correction, or additional charge" /></div>
         </div>
       </Modal>
 

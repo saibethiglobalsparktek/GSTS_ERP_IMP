@@ -15,6 +15,7 @@ import {
   Users,
   UserCog,
   Wrench,
+  ChartNoAxesCombined,
 } from 'lucide-react'
 
 type NavItem = {
@@ -37,6 +38,7 @@ const sections: { label: string; items: NavItem[] }[] = [
       { to: '/orders', label: 'Orders', icon: ClipboardList },
       { to: '/invoices', label: 'Invoices', icon: FileText },
       { to: '/payables', label: 'Accounts Payable', icon: Receipt },
+      { to: '/reports', label: 'Reports & Analytics', icon: ChartNoAxesCombined },
     ],
   },
   {

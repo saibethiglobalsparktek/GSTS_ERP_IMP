@@ -63,6 +63,8 @@ export const api = {
   getUsers: () => request<ErpUser[]>('/users'),
   createUser: (body: Record<string, unknown>) =>
     request<ErpUser>('/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: string, body: { role?: ErpRole; isActive?: boolean }) =>
+    request<ErpUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   getWarehouses: () => request<Warehouse[]>('/warehouses'),
   health: () => request<{ status: string }>('/health'),
   dashboard: () => request<DashboardStats>('/dashboard'),
