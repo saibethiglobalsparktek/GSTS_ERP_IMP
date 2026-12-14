@@ -16,6 +16,9 @@ These gaps were corrected so the modules connect more correctly:
 - Duplicate open work orders for the same request are blocked.
 - Technician assignment requires a valid technician record.
 - Database reset script now also drops vendor invoice/payment tables in the correct order.
+- Orders support partial shipments and multiple invoices for shipped quantities.
+- Accounts Receivable includes aging reports, collection tasks/notes, email reminders, and credit override approvals.
+- Resolved service requests can be approved for billing; active contracts can use one-off billing milestones.
 
 ## Working well today
 
@@ -28,28 +31,28 @@ These gaps were corrected so the modules connect more correctly:
 
 These are normal for a full ERP, but not complete in this prototype:
 
-1. **Service-to-invoice**
-   - Completing field work does not automatically create a customer invoice for labor or parts.
-
-2. **Automatic lead conversion**
+1. **Automatic lead conversion**
    - A won lead does not create a customer account automatically.
 
-3. **Multi-company tenant isolation**
+2. **Multi-company tenant isolation**
    - The prototype currently scopes most data with a fixed organization ID.
    - Real multi-company production use needs stronger org isolation from the logged-in user.
 
-4. **Full accounting ledger**
+3. **Full accounting ledger**
    - No general ledger, journal entries, or financial period close.
 
-5. **Advanced inventory**
+4. **Advanced inventory**
    - No warehouse transfers UI, cycle counts, lots/serials tracking, or auto replenishment suggestions.
 
-6. **Advanced order fulfillment**
-   - No partial shipment UI, picking documents, returns/RMA, or delivery proof.
+5. **Advanced order fulfillment**
+   - Picking documents, returns/RMA, and delivery proof are not implemented.
 
-7. **Contract billing**
+6. **Contract billing**
    - Contract-asset assignment and entitlement usage are in the schema, but not fully exposed in the UI/API.
-   - No recurring contract invoicing.
+   - Milestone invoicing is supported; recurring contract invoicing is not.
+
+7. **Reminder channel coverage**
+   - Automated reminders currently use email only. SMS and WhatsApp providers are deferred.
 
 8. **Contacts and address maintenance UI**
    - Contact and address tables exist, but day-to-day screens focus on the customer header fields.

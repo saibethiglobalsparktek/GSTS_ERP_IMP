@@ -25,7 +25,15 @@ export async function applyMigrations(connectionOverride = null) {
         if (!columns.length) await connection.query(sql)
       } else {
         const statements = sql.split(/;\s*(?:\r?\n|$)/).map((statement) => statement.trim()).filter(Boolean)
-        for (const statement of statements) await connection.query(statement)
+        for (const statement of statements) {
+          try {
+            await connection.query(statement)
+          } catch (error) {
+            // Allow re-runnable additive migrations (duplicate column/key/table).
+            if (![1050, 1060, 1061].includes(Number(error.errno))) throw error
+            console.log(`Skipped already-applied statement in ${file}: ${error.message}`)
+          }
+        }
       }
       await connection.execute('INSERT INTO schema_migrations (version) VALUES (:version)', { version: file })
       console.log(`Applied database migration ${file}`)

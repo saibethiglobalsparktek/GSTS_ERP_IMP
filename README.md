@@ -47,10 +47,12 @@ Open the Vite URL, usually `http://127.0.0.1:5173`. On first visit, create the a
 - Inventory submits purchase orders for review; an administrator approves or rejects with a recorded reason, and only approved orders can receive stock into the selected warehouse.
 - Finance records supplier invoices against received purchase-order lines; the server performs a three-way match against the approved PO unit cost and remaining received quantity before allowing payment.
 - Supplier invoices support partial payments and retain payment method and reference details; the Accounts Payable work area shows overdue balances.
-- Sales orders contain product lines, reserve available stock on confirmation, and reduce inventory on shipment.
-- Shipped orders can be converted to invoices.
+- Sales orders reserve available stock on confirmation, record multiple partial shipments, and allow multiple invoices for shipped quantities.
 - Invoices inherit the customer's payment terms, accept partial payments with method and reference records, and update customer lifetime value.
-- Sales orders are limited to active customer accounts, check credit exposure before reservation, reserve stock by warehouse, and release reservations when cancelled.
+- Accounts Receivable provides five aging buckets, customer and sales-executive reports, collection ownership, promise-to-pay notes, follow-up tasks, and customer email history.
+- Email payment reminders can be opted in with configurable days-before/days-after schedules; reminders stop after full payment and require SMTP configuration.
+- Credit exposure is checked before order confirmation. Administrators can approve documented sales override requests; finance can configure blocking.
+- Resolved service requests require administrator billing approval before invoicing. Active service contracts support named billing milestones.
 - `SALES_TAX_RATE_PERCENT` configures the prototype's single sales tax rate (defaults to 8%). Production tax needs jurisdiction, product, and exemption rules.
 - Accounts are protected by sign-in and role checks for ERP administration, order management, procurement, inventory, finance, and service roles.
 
@@ -64,8 +66,8 @@ User roles act as ERP responsibilities: each gets a focused navigation menu, dir
 | Order Management | Dashboard, Customers, Orders, Contracts | Maintain customer accounts and process sales orders |
 | Procurement (legacy) | Dashboard, Purchasing, Inventory | Existing accounts can view purchase records; new accounts should use Inventory Control |
 | Inventory Control | Dashboard, Inventory, Purchasing | Maintain vendors, products and stock; create purchase orders and receive goods |
-| Finance & Receivables | Dashboard, Customers, Orders, Invoices, Accounts Payable | Manage customer collections and supplier invoices and payments; read purchase-order and receipt details for matching |
+| Finance & Receivables | Dashboard, Customers, Orders, Invoices, Accounts Receivable, Accounts Payable | Manage customer collections, receivable billing, service/contract invoices, and supplier invoices and payments |
 | Service Manager (legacy) | Existing accounts only | Read service records; new accounts should use Field Service |
 | Field Service | Dashboard, Service Requests, Field Services, Assets, Contracts, Inventory | Create requests, dispatch technicians, manage installed assets and contracts, and record field work |
 
-This project is still a prototype. Before production use, add accounting ledger posting, supplier tax/freight/discount handling, currency configuration, full multi-line shipping UI, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.
+This project is still a prototype. Before production use, add accounting ledger posting, supplier tax/freight/discount handling, currency configuration, SMS/WhatsApp reminder providers, picking documents, returns/RMA, delivery proof, audit exports, backup/restore procedures, secure cookie sessions, and end-to-end workflow review.

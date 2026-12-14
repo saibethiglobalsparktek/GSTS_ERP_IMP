@@ -15,10 +15,32 @@ export function mapCustomer(row) {
     creditLimit: Number(row.credit_limit ?? 0),
     accountsReceivable: Number(row.accounts_receivable ?? 0),
     unbilledOrderValue: Number(row.unbilled_order_value ?? 0),
-    availableCredit: Number(row.credit_limit ?? 0) - Number(row.accounts_receivable ?? 0) - Number(row.unbilled_order_value ?? 0),
+    availableCredit: Number(row.credit_limit ?? 0) - Number(row.accounts_receivable ?? 0)
+      - Number(row.unbilled_order_value ?? 0) + Number(row.credit_balance ?? 0),
     paymentTerms: row.payment_terms ?? 'Net 30',
     openOrders: Number(row.open_orders ?? 0),
     lifetimeValue: Number(row.lifetime_value ?? 0),
+    gstin: row.gstin ?? '',
+    pan: row.pan ?? '',
+    stateCode: row.state_code ?? '',
+    placeOfSupply: row.place_of_supply ?? row.state_code ?? '',
+    gstTreatment: row.gst_treatment ?? 'regular',
+    billingLine1: row.billing_line1 ?? '',
+    billingLine2: row.billing_line2 ?? '',
+    billingPostalCode: row.billing_postal_code ?? '',
+    billingCountry: row.billing_country ?? '',
+    shippingLine1: row.shipping_line1 ?? '',
+    shippingLine2: row.shipping_line2 ?? '',
+    shippingCity: row.shipping_city ?? '',
+    shippingState: row.shipping_state ?? '',
+    shippingPostalCode: row.shipping_postal_code ?? '',
+    shippingCountry: row.shipping_country ?? '',
+    creditBalance: Number(row.credit_balance ?? 0),
+    billingContactName: row.billing_contact_name ?? '',
+    billingContactEmail: row.billing_contact_email ?? '',
+    billingContactPhone: row.billing_contact_phone ?? '',
+    collectionOwnerId: row.collection_owner_id ?? '',
+    collectionOwner: row.collection_owner_name ?? '',
   }
 }
 
@@ -49,6 +71,10 @@ export function mapProduct(row) {
     warehouse: row.warehouse_code ?? '—',
     isSerialized: Boolean(row.is_serialized),
     status,
+    hsnSac: row.hsn_sac ?? '',
+    gstRate: row.gst_rate != null ? Number(row.gst_rate) : undefined,
+    cessRate: Number(row.cess_rate ?? 0),
+    isTaxExempt: Boolean(row.is_tax_exempt),
   }
 }
 
@@ -69,6 +95,7 @@ export function mapOrder(row) {
     totalAmount: Number(row.total_amount ?? 0),
     salesRep: row.sales_rep ?? '',
     lineCount: Number(row.line_count ?? 0),
+    billableQuantity: Number(row.billable_quantity ?? 0),
   }
 }
 
@@ -82,6 +109,9 @@ export function mapOrderLine(row) {
     productName: row.product_name ?? '',
     quantity: Number(row.quantity ?? 0),
     qtyShipped: Number(row.qty_shipped ?? 0),
+    qtyInvoiced: Number(row.qty_invoiced ?? 0),
+    qtyRemainingToShip: Math.max(Number(row.quantity ?? 0) - Number(row.qty_shipped ?? 0), 0),
+    qtyRemainingToInvoice: Math.max(Number(row.qty_shipped ?? 0) - Number(row.qty_invoiced ?? 0), 0),
     unitPrice: Number(row.unit_price ?? 0),
     lineTotal: Number(row.line_total ?? 0),
   }
@@ -105,9 +135,14 @@ export function mapInvoice(row) {
   return {
     id: row.id,
     invoiceNo: row.invoice_no,
+    draftNo: row.draft_no ?? undefined,
     customerId: row.customer_id,
     customerName: row.customer_name ?? '',
+    customerEmail: row.customer_email ?? undefined,
     orderNo: row.order_no ?? undefined,
+    serviceRequestId: row.service_request_id ?? undefined,
+    billingSourceType: row.billing_source_type ?? undefined,
+    billingSourceId: row.billing_source_id ?? undefined,
     status,
     invoiceDate: row.invoice_date,
     dueDate: row.due_date,
@@ -117,6 +152,44 @@ export function mapInvoice(row) {
     amountPaid,
     balanceDue,
     notes: row.notes ?? undefined,
+    documentType: row.document_type ?? 'tax_invoice',
+    branchCode: row.branch_code ?? undefined,
+    financialYear: row.financial_year ?? undefined,
+    isFinalNumber: Boolean(row.is_final_number),
+    companyGstin: row.company_gstin ?? undefined,
+    customerGstin: row.customer_gstin ?? undefined,
+    placeOfSupply: row.place_of_supply ?? undefined,
+    supplyType: row.supply_type ?? undefined,
+    reverseCharge: Boolean(row.reverse_charge),
+    isExport: Boolean(row.is_export),
+    poNumber: row.po_number ?? undefined,
+    cgstAmount: Number(row.cgst_amount ?? 0),
+    sgstAmount: Number(row.sgst_amount ?? 0),
+    igstAmount: Number(row.igst_amount ?? 0),
+    cessAmount: Number(row.cess_amount ?? 0),
+    taxableAmount: Number(row.taxable_amount ?? row.subtotal ?? 0),
+    paymentTermsText: row.payment_terms_text ?? undefined,
+    paymentLinkUrl: row.payment_link_url ?? undefined,
+    paymentLinkToken: row.payment_link_token ?? undefined,
+    relatedInvoiceId: row.related_invoice_id ?? undefined,
+    emailLastSentAt: row.email_last_sent_at ?? undefined,
+    emailOpenCount: Number(row.email_open_count ?? 0),
+    emailClickCount: Number(row.email_click_count ?? 0),
+    approvalStatus: row.approval_status ?? undefined,
+    creditReason: row.credit_reason ?? undefined,
+    creditReasonCode: row.credit_reason_code ?? undefined,
+    isSalesReturn: Boolean(row.is_sales_return),
+    poDate: row.po_date ?? undefined,
+    lockedAt: row.locked_at ?? undefined,
+    billingContact: row.billing_contact_json
+      ? (typeof row.billing_contact_json === 'string' ? JSON.parse(row.billing_contact_json) : row.billing_contact_json)
+      : undefined,
+    billingAddress: row.billing_address_json
+      ? (typeof row.billing_address_json === 'string' ? JSON.parse(row.billing_address_json) : row.billing_address_json)
+      : undefined,
+    shippingAddress: row.shipping_address_json
+      ? (typeof row.shipping_address_json === 'string' ? JSON.parse(row.shipping_address_json) : row.shipping_address_json)
+      : undefined,
   }
 }
 
@@ -134,6 +207,18 @@ export function mapInvoiceLine(row) {
     unitPrice: Number(row.unit_price ?? 0),
     taxRate: Number(row.tax_rate ?? 0),
     lineTotal: Number(row.line_total ?? 0),
+    hsnSac: row.hsn_sac ?? '',
+    discountPct: Number(row.discount_pct ?? 0),
+    taxableAmount: Number(row.taxable_amount ?? row.line_total ?? 0),
+    cgstRate: Number(row.cgst_rate ?? 0),
+    sgstRate: Number(row.sgst_rate ?? 0),
+    igstRate: Number(row.igst_rate ?? 0),
+    cessRate: Number(row.cess_rate ?? 0),
+    cgstAmount: Number(row.cgst_amount ?? 0),
+    sgstAmount: Number(row.sgst_amount ?? 0),
+    igstAmount: Number(row.igst_amount ?? 0),
+    cessAmount: Number(row.cess_amount ?? 0),
+    isTaxExempt: Boolean(row.is_tax_exempt),
   }
 }
 

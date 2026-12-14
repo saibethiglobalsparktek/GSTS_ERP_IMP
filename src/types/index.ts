@@ -25,6 +25,27 @@ export interface Customer {
   paymentTerms: string
   openOrders: number
   lifetimeValue: number
+  gstin?: string
+  pan?: string
+  stateCode?: string
+  placeOfSupply?: string
+  gstTreatment?: string
+  billingLine1?: string
+  billingLine2?: string
+  billingPostalCode?: string
+  billingCountry?: string
+  shippingLine1?: string
+  shippingLine2?: string
+  shippingCity?: string
+  shippingState?: string
+    shippingPostalCode?: string
+    shippingCountry?: string
+    creditBalance?: number
+    billingContactName?: string
+    billingContactEmail?: string
+    billingContactPhone?: string
+    collectionOwnerId?: string
+    collectionOwner?: string
 }
 
 export interface Product {
@@ -43,6 +64,10 @@ export interface Product {
   warehouse: string
   isSerialized: boolean
   status: 'in_stock' | 'low_stock' | 'out_of_stock'
+  hsnSac?: string
+  gstRate?: number
+  cessRate?: number
+  isTaxExempt?: boolean
 }
 
 export interface SalesOrder {
@@ -60,6 +85,7 @@ export interface SalesOrder {
   totalAmount: number
   salesRep: string
   lineCount: number
+  billableQuantity?: number
 }
 
 export interface OrderLine {
@@ -70,6 +96,9 @@ export interface OrderLine {
   productName: string
   quantity: number
   qtyShipped: number
+  qtyInvoiced?: number
+  qtyRemainingToShip?: number
+  qtyRemainingToInvoice?: number
   unitPrice: number
   lineTotal: number
 }
@@ -77,9 +106,14 @@ export interface OrderLine {
 export interface Invoice {
   id: string
   invoiceNo: string
+  draftNo?: string
   customerId: string
   customerName: string
+  customerEmail?: string
   orderNo?: string
+  serviceRequestId?: string
+  billingSourceType?: string
+  billingSourceId?: string
   status: 'draft' | 'sent' | 'partial' | 'paid' | 'void' | 'overdue'
   invoiceDate: string
   dueDate: string
@@ -89,6 +123,53 @@ export interface Invoice {
   amountPaid: number
   balanceDue: number
   notes?: string
+  documentType?: string
+  branchCode?: string
+  financialYear?: string
+  isFinalNumber?: boolean
+  companyGstin?: string
+  customerGstin?: string
+  placeOfSupply?: string
+  supplyType?: string
+  reverseCharge?: boolean
+  isExport?: boolean
+  poNumber?: string
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  cessAmount?: number
+  taxableAmount?: number
+  paymentTermsText?: string
+  paymentLinkUrl?: string
+  emailLastSentAt?: string
+  emailOpenCount?: number
+  emailClickCount?: number
+  approvalStatus?: string
+  creditReason?: string
+  creditReasonCode?: string
+  isSalesReturn?: boolean
+  poDate?: string
+  lockedAt?: string
+  billingContact?: { name?: string; email?: string; phone?: string }
+  billingAddress?: Record<string, string>
+  shippingAddress?: Record<string, string>
+}
+
+export interface CustomerPayment {
+  id: string
+  customerId: string
+  customerName?: string
+  paymentNo: string
+  receiptNo?: string
+  paymentDate: string
+  amount: number
+  unallocatedAmount: number
+  method: string
+  reference?: string
+  status: string
+  isAdvance: boolean
+  duplicateWarning?: boolean
+  allocations?: Array<{ id: string; invoiceId: string; invoiceNo: string; amount: number }>
 }
 
 export interface InvoiceLine {
@@ -103,6 +184,59 @@ export interface InvoiceLine {
   unitPrice: number
   taxRate: number
   lineTotal: number
+  hsnSac?: string
+  discountPct?: number
+  taxableAmount?: number
+  cgstRate?: number
+  sgstRate?: number
+  igstRate?: number
+  cessRate?: number
+  cgstAmount?: number
+  sgstAmount?: number
+  igstAmount?: number
+  cessAmount?: number
+  isTaxExempt?: boolean
+}
+
+export interface TaxRule {
+  id: string
+  name: string
+  code: string
+  regime: string
+  hsnSac?: string
+  gstRate: number
+  cgstRate: number
+  sgstRate: number
+  igstRate: number
+  cessRate: number
+  simpleRate: number
+  isExempt: boolean
+  reverseCharge: boolean
+  priority: number
+  isActive: boolean
+}
+
+export interface InvoicingSettings {
+  organization: {
+    name: string
+    gstin?: string
+    pan?: string
+    stateCode?: string
+    stateName?: string
+    email?: string
+    phone?: string
+    taxRegime?: string
+    invoicePrefix?: string
+    draftPrefix?: string
+    branchCode?: string
+    fyStartMonth?: number
+    bankName?: string
+    bankAccountNo?: string
+    bankIfsc?: string
+    paymentUpi?: string
+    paymentLinkBase?: string
+  }
+  taxRules: TaxRule[]
 }
 
 export interface InvoicePayment {
@@ -113,6 +247,75 @@ export interface InvoicePayment {
   amount: number
   method: string
   reference: string
+}
+
+export interface ArAgingBucket {
+  key: string
+  label: string
+  amount: number
+  invoiceCount: number
+}
+
+export interface ArAgingReport {
+  asOf: string
+  totalOutstanding: number
+  buckets: ArAgingBucket[]
+  customers: Array<{ id: string; name: string; amount: number; invoiceCount: number }>
+  salesExecutives: Array<{ id: string; name: string; amount: number; invoiceCount: number }>
+  invoices: Array<{
+    id: string
+    invoiceNo: string
+    invoiceDate: string
+    dueDate: string
+    customerId: string
+    customerName: string
+    collectionOwner: string
+    salesExecutive: string
+    daysOverdue: number
+    balanceDue: number
+    agingBucket: string
+  }>
+}
+
+export interface ArCollectionInvoice {
+  id: string
+  invoiceNo: string
+  customerId: string
+  customerName: string
+  email: string
+  phone: string
+  balanceDue: number
+  dueDate: string
+  collectionOwnerId: string | null
+  collectionOwner: string
+  promisedToPayDate: string | null
+  nextFollowUpAt: string | null
+  openTaskCount: number
+}
+
+export interface ArCollectionTask {
+  id: string
+  customerId: string
+  customerName: string
+  invoiceId: string | null
+  invoiceNo: string | null
+  title: string
+  dueAt: string
+  ownerId: string | null
+  ownerName: string
+  status: string
+}
+
+export interface ArCollectionData {
+  invoices: ArCollectionInvoice[]
+  tasks: ArCollectionTask[]
+  owners: Array<{ id: string; name: string }>
+}
+
+export interface ArSettings {
+  remindersEnabled: boolean
+  reminderSchedule: Array<{ daysFromDue: number; enabled: boolean }>
+  creditBlockEnabled: boolean
 }
 
 export interface Asset {
