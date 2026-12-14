@@ -11,7 +11,7 @@ flowchart TD
   A[Create or activate customer] --> B[Create draft sales order]
   B --> C[Confirm order and reserve stock]
   C --> D[Ship order and reduce inventory]
-  D --> E[Create invoice from shipped order]
+  D --> E[Invoice shipped quantities in one or more invoices]
   E --> F[Record customer payment]
   F --> G[Invoice becomes paid]
 ```
@@ -25,10 +25,10 @@ flowchart TD
    - System checks credit exposure.
    - System checks warehouse availability.
    - System reserves stock.
-5. Click **Ship order**.
-   - Reserved stock becomes shipped.
-   - Inventory on-hand goes down.
-6. Click **Create invoice**.
+5. Record a shipment with the quantities being shipped; repeat for later shipments.
+   - Reserved quantities are reduced as stock ships.
+   - Inventory on-hand goes down for each shipment.
+6. Create one or more invoices for shipped quantities not yet billed.
 7. Go to **Invoices** and record payment.
 8. When fully paid, invoice status becomes **paid**.
 
@@ -94,6 +94,7 @@ flowchart TD
 6. While on site, record parts used.
 7. Complete the work order.
 8. Close the service request when finished.
+9. An administrator can approve a billable amount for a resolved request; Finance can then create the invoice.
 
 ## 5. Contract coverage flow
 
@@ -105,6 +106,16 @@ flowchart TD
 ```
 
 Without activation, a newly created contract stays in **draft** and will not be used automatically by service requests.
+Finance can add named billing milestones to active contracts and create invoices as milestones become billable.
+
+## 6. Accounts receivable collections
+
+1. Review the AR aging dashboard by as-of date, customer and sales executive.
+2. Assign a collection owner and record notes, promises to pay and the next follow-up date.
+3. Create and complete follow-up tasks from the collection queue.
+4. Optionally enable automatic email reminders and configure offsets from the invoice due date (negative values are pre-due; positive values are overdue).
+5. Review the reminder and customer email histories. Automatic reminders skip fully paid invoices.
+6. If order exposure exceeds the credit limit, Sales can request an override with a reason; a different ERP administrator must approve it before the order can be confirmed.
 
 ## Workflow health summary
 
@@ -114,5 +125,5 @@ Without activation, a newly created contract stays in **draft** and will not be 
 | Purchase-to-stock-to-pay | Working end-to-end |
 | Lead-to-customer | Working, but conversion is manual |
 | Field service resolution | Working for dispatch and parts |
-| Service-to-invoice | Not fully built yet |
-| Contract recurring billing | Not built yet |
+| Approved service-request billing | Available for resolved requests after administrator approval |
+| Contract milestone billing | Available for active contracts; recurring scheduling is not built |

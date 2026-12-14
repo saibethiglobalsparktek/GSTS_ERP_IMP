@@ -68,9 +68,19 @@ export function authorize(req, res, next) {
   if (path === '/dashboard') allowed = true
   else if (path === '/lead-dashboard' || path === '/sales-executives') allowed = role === 'sales'
   else if (path === '/users' || path === '/audit-log') allowed = false
+  else if (path.startsWith('/ar')) allowed = role === 'finance'
   else if (path.startsWith('/vendor-invoices')) allowed = role === 'finance' || (read && role === 'procurement')
   else if (path.startsWith('/warehouses')) allowed = ['inventory', 'procurement', 'finance', 'service_manager', 'field_tech', 'sales'].includes(role) && read
-  else if (path.startsWith('/customers') || path.startsWith('/leads')) allowed = role === 'sales' || (path.startsWith('/customers') && read && ['finance', 'service_manager', 'field_tech'].includes(role))
+  else if (path.startsWith('/customers') || path.startsWith('/leads')) {
+    const customerFinanceWrite = path.startsWith('/customers') && (
+      path.endsWith('/apply-credit')
+      || path.includes('/credit-ledger')
+      || path.includes('/payment-history')
+    )
+    allowed = role === 'sales'
+      || (customerFinanceWrite && role === 'finance')
+      || (path.startsWith('/customers') && read && ['finance', 'service_manager', 'field_tech'].includes(role))
+  }
   else if (path.startsWith('/products')) allowed = read
     ? ['sales', 'procurement', 'inventory', 'finance', 'service_manager', 'field_tech'].includes(role)
     : role === 'inventory'
@@ -93,9 +103,22 @@ export function authorize(req, res, next) {
       || (invoiceFromOrder && role === 'finance' && method === 'POST')
       || (read && ['finance', 'inventory'].includes(role))
   }
-  else if (path.startsWith('/invoices')) allowed = role === 'finance' || (read && role === 'sales')
+  else if (
+    path.startsWith('/invoices')
+    || path.startsWith('/invoicing')
+    || path.startsWith('/tax-rules')
+    || path.startsWith('/gst')
+    || path.startsWith('/customer-payments')
+    || path.startsWith('/payment-refunds')
+    || path.startsWith('/bank-accounts')
+    || path.startsWith('/bank-statements')
+    || path.startsWith('/bank-statement-lines')
+    || path.startsWith('/credit-notes')
+  ) {
+    allowed = role === 'finance' || (read && role === 'sales' && path.startsWith('/invoices'))
+  }
   else if (path.startsWith('/assets')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'field_tech'
-  else if (path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales'].includes(role) : role === 'field_tech'
+  else if (path.startsWith('/contracts')) allowed = read ? [...serviceRoles, 'sales', 'finance'].includes(role) : role === 'field_tech'
   else if (path.startsWith('/service-requests')) allowed = read ? serviceRoles.includes(role) : role === 'field_tech'
   else if (path.startsWith('/work-orders')) allowed = read
     ? serviceRoles.includes(role)

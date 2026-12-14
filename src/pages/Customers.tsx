@@ -30,10 +30,28 @@ export function Customers() {
     status: 'prospect' as Customer['status'],
     creditLimit: '50000',
     paymentTerms: 'Net 30',
+    gstin: '',
+    pan: '',
+    stateCode: '',
+    placeOfSupply: '',
+    billingLine1: '',
+    billingLine2: '',
+    billingPostalCode: '',
+    shippingLine1: '',
+    shippingCity: '',
+    shippingState: '',
+    shippingPostalCode: '',
+    billingContactName: '',
+    billingContactEmail: '',
+    billingContactPhone: '',
   })
   const emptyForm = () => ({
     name: '', industry: '', email: '', phone: '', city: '', state: '',
     status: 'prospect' as Customer['status'], creditLimit: '50000', paymentTerms: 'Net 30',
+    gstin: '', pan: '', stateCode: '', placeOfSupply: '',
+    billingLine1: '', billingLine2: '', billingPostalCode: '',
+    shippingLine1: '', shippingCity: '', shippingState: '', shippingPostalCode: '',
+    billingContactName: '', billingContactEmail: '', billingContactPhone: '',
   })
 
   useEffect(() => {
@@ -167,9 +185,18 @@ export function Customers() {
             <h2>Account profile</h2>
             {selected ? <StatusBadge value={selected.status} /> : null}
             {canManageCustomers && selected && <button className="btn btn-secondary" type="button" onClick={() => {
-              setForm({ name: selected.name, industry: selected.industry, email: selected.email, phone: selected.phone,
+              setForm({
+                name: selected.name, industry: selected.industry, email: selected.email, phone: selected.phone,
                 city: selected.city, state: selected.state, status: selected.status,
-                creditLimit: String(selected.creditLimit), paymentTerms: selected.paymentTerms })
+                creditLimit: String(selected.creditLimit), paymentTerms: selected.paymentTerms,
+                gstin: selected.gstin || '', pan: selected.pan || '', stateCode: selected.stateCode || '',
+                placeOfSupply: selected.placeOfSupply || '', billingLine1: selected.billingLine1 || '',
+                billingLine2: selected.billingLine2 || '', billingPostalCode: selected.billingPostalCode || '',
+                shippingLine1: selected.shippingLine1 || '', shippingCity: selected.shippingCity || '',
+                shippingState: selected.shippingState || '', shippingPostalCode: selected.shippingPostalCode || '',
+                billingContactName: selected.billingContactName || '', billingContactEmail: selected.billingContactEmail || '',
+                billingContactPhone: selected.billingContactPhone || '',
+              })
               setEditing(true); setOpen(true)
             }}>Edit account</button>}
           </div>
@@ -180,50 +207,24 @@ export function Customers() {
                 <strong style={{ fontSize: '1.15rem' }}>{selected.name}</strong>
               </div>
               <div className="form-grid">
-                <div>
-                  <div className="muted">Industry</div>
-                  <div>{selected.industry}</div>
-                </div>
-                <div>
-                  <div className="muted">Account manager</div>
-                  <div>{selected.accountManager || '—'}</div>
-                </div>
-                <div>
-                  <div className="muted">Email</div>
-                  <div>{selected.email}</div>
-                </div>
-                <div>
-                  <div className="muted">Phone</div>
-                  <div>{selected.phone}</div>
-                </div>
-                <div>
-                  <div className="muted">Credit limit</div>
-                  <div>{formatCurrency(selected.creditLimit)}</div>
-                </div>
-                <div>
-                  <div className="muted">Accounts receivable</div>
-                  <div>{formatCurrency(selected.accountsReceivable)}</div>
-                </div>
-                <div>
-                  <div className="muted">Unbilled open orders</div>
-                  <div>{formatCurrency(selected.unbilledOrderValue)}</div>
-                </div>
-                <div>
-                  <div className="muted">Available credit</div>
-                  <div>{formatCurrency(selected.availableCredit)}</div>
-                </div>
-                <div>
-                  <div className="muted">Payment terms</div>
-                  <div>{selected.paymentTerms}</div>
-                </div>
-                <div>
-                  <div className="muted">Open orders</div>
-                  <div>{selected.openOrders}</div>
-                </div>
-                <div>
-                  <div className="muted">Lifetime value</div>
-                  <div>{formatCurrency(selected.lifetimeValue)}</div>
-                </div>
+                <div><div className="muted">Industry</div><div>{selected.industry}</div></div>
+                <div><div className="muted">Account manager</div><div>{selected.accountManager || '—'}</div></div>
+                <div><div className="muted">Email</div><div>{selected.email}</div></div>
+                <div><div className="muted">Phone</div><div>{selected.phone}</div></div>
+                <div><div className="muted">GSTIN</div><div className="mono">{selected.gstin || '—'}</div></div>
+                <div><div className="muted">PAN</div><div className="mono">{selected.pan || '—'}</div></div>
+                <div><div className="muted">Place of supply</div><div>{selected.placeOfSupply || selected.stateCode || '—'}</div></div>
+                <div><div className="muted">Billing contact</div><div>{selected.billingContactName || '—'}{selected.billingContactEmail ? ` · ${selected.billingContactEmail}` : ''}</div></div>
+                <div><div className="muted">Bill-to</div><div>{selected.billingLine1 || selected.city || '—'}{selected.billingPostalCode ? `, ${selected.billingPostalCode}` : ''}</div></div>
+                <div><div className="muted">Ship-to</div><div>{selected.shippingLine1 || selected.shippingCity || selected.city || '—'}</div></div>
+                <div><div className="muted">Credit limit</div><div>{formatCurrency(selected.creditLimit)}</div></div>
+                <div><div className="muted">Customer credit balance</div><div>{formatCurrency(selected.creditBalance || 0)}</div></div>
+                <div><div className="muted">Accounts receivable</div><div>{formatCurrency(selected.accountsReceivable)}</div></div>
+                <div><div className="muted">Unbilled open orders</div><div>{formatCurrency(selected.unbilledOrderValue)}</div></div>
+                <div><div className="muted">Available credit</div><div>{formatCurrency(selected.availableCredit)}</div></div>
+                <div><div className="muted">Payment terms</div><div>{selected.paymentTerms}</div></div>
+                <div><div className="muted">Open orders</div><div>{selected.openOrders}</div></div>
+                <div><div className="muted">Lifetime value</div><div>{formatCurrency(selected.lifetimeValue)}</div></div>
               </div>
             </div>
           ) : (
@@ -286,7 +287,20 @@ export function Customers() {
           </div>
           <div className="form-row"><label>Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Customer['status'] })}><option value="prospect">Prospect</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
           <div className="form-row"><label>Credit limit</label><input type="number" min="0" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: e.target.value })} /></div>
-          <div className="form-row"><label>Payment terms</label><select value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option></select></div>
+          <div className="form-row"><label>Payment terms</label><select value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}><option>Due on receipt</option><option>Net 15</option><option>Net 30</option><option>Net 45</option><option>Net 60</option></select></div>
+          <div className="form-row"><label>GSTIN</label><input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value })} /></div>
+          <div className="form-row"><label>PAN</label><input value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value })} /></div>
+          <div className="form-row"><label>State code</label><input value={form.stateCode} onChange={(e) => setForm({ ...form, stateCode: e.target.value, placeOfSupply: e.target.value || form.placeOfSupply })} placeholder="29" /></div>
+          <div className="form-row"><label>Place of supply</label><input value={form.placeOfSupply} onChange={(e) => setForm({ ...form, placeOfSupply: e.target.value })} /></div>
+          <div className="form-row"><label>Billing contact</label><input value={form.billingContactName} onChange={(e) => setForm({ ...form, billingContactName: e.target.value })} /></div>
+          <div className="form-row"><label>Billing email</label><input value={form.billingContactEmail} onChange={(e) => setForm({ ...form, billingContactEmail: e.target.value })} /></div>
+          <div className="form-row"><label>Billing phone</label><input value={form.billingContactPhone} onChange={(e) => setForm({ ...form, billingContactPhone: e.target.value })} /></div>
+          <div className="form-row"><label>Billing address</label><input value={form.billingLine1} onChange={(e) => setForm({ ...form, billingLine1: e.target.value })} /></div>
+          <div className="form-row"><label>Billing line 2</label><input value={form.billingLine2} onChange={(e) => setForm({ ...form, billingLine2: e.target.value })} /></div>
+          <div className="form-row"><label>Billing postal code</label><input value={form.billingPostalCode} onChange={(e) => setForm({ ...form, billingPostalCode: e.target.value })} /></div>
+          <div className="form-row"><label>Shipping address</label><input value={form.shippingLine1} onChange={(e) => setForm({ ...form, shippingLine1: e.target.value })} /></div>
+          <div className="form-row"><label>Shipping city / state</label><input value={form.shippingCity} onChange={(e) => setForm({ ...form, shippingCity: e.target.value })} placeholder="City" /><input value={form.shippingState} onChange={(e) => setForm({ ...form, shippingState: e.target.value })} placeholder="State" /></div>
+          <div className="form-row"><label>Shipping postal code</label><input value={form.shippingPostalCode} onChange={(e) => setForm({ ...form, shippingPostalCode: e.target.value })} /></div>
         </div>
       </Modal>}
     </div>

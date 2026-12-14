@@ -10,6 +10,8 @@ import type { Customer, Invoice, InvoiceLine, InvoicePayment, Product, SalesOrde
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { InvoiceProfessionalTools } from '../components/invoices/InvoiceProfessionalTools'
+import { AdvancedPaymentsPanel } from '../components/invoices/AdvancedPaymentsPanel'
 
 type CreateMode = 'standalone' | 'from_order'
 
@@ -120,13 +122,9 @@ export function Invoices() {
 
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
-  const invoicedOrderNos = useMemo(
-    () => new Set(rows.map((invoice) => invoice.orderNo).filter((orderNo): orderNo is string => Boolean(orderNo))),
-    [rows],
-  )
   const billableOrders = useMemo(
-    () => orders.filter((order) => ['shipped', 'delivered'].includes(order.status) && !invoicedOrderNos.has(order.orderNo)),
-    [orders, invoicedOrderNos],
+    () => orders.filter((order) => ['picking', 'shipped', 'delivered', 'cancelled'].includes(order.status) && (order.billableQuantity || 0) > 0),
+    [orders],
   )
 
   const filtered = useMemo(() => {
@@ -164,7 +162,16 @@ export function Invoices() {
       || !Number.isFinite(discount) || discount < 0 || discount > 100
   })
   const validInvoiceDates = Boolean(form.invoiceDate && form.dueDate && form.dueDate >= form.invoiceDate)
-  const draftTax = draftSubtotal * 0.08
+  const [gstPreviewRate, setGstPreviewRate] = useState(18)
+  useEffect(() => {
+    void api.getInvoicingSettings().then((settings) => {
+      const gstRule = settings.taxRules.find((rule) => rule.regime === 'gst_in' && rule.gstRate === 18)
+        || settings.taxRules.find((rule) => rule.regime === 'gst_in')
+        || settings.taxRules.find((rule) => rule.regime === 'simple')
+      if (gstRule) setGstPreviewRate(gstRule.regime === 'simple' ? gstRule.simpleRate : gstRule.gstRate)
+    }).catch(() => undefined)
+  }, [])
+  const draftTax = draftSubtotal * (gstPreviewRate / 100)
   const canSubmitInvoice = createMode === 'from_order'
     ? Boolean(orderId)
     : editing
@@ -240,6 +247,7 @@ export function Invoices() {
         if (!orderId) throw new Error('Select a shipped order to bill')
         const created = await api.invoiceOrder(orderId)
         setRows((prev) => [created, ...prev])
+        setOrders(await api.getOrders())
         setSelectedId(created.id)
         setNotice(`Invoice ${created.invoiceNo} created from order.`)
       } else if (editing && selected) {
@@ -264,7 +272,20 @@ export function Invoices() {
           description: form.description,
           notes: form.notes,
           asDraft,
-          lines: invoiceLines.filter((line) => line.productId || line.description.trim()).map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice || 0), discountPct: Number(line.discountPct || 0) })),
+          lines: invoiceLines.filter((line) => line.productId || line.description.trim()).map((line) => {
+            const product = products.find((p) => p.id === line.productId)
+            return {
+              ...line,
+              quantity: Number(line.quantity),
+              unitPrice: Number(line.unitPrice || 0),
+              discountPct: Number(line.discountPct || 0),
+              hsnSac: product?.hsnSac,
+              gstRate: product?.gstRate,
+              isTaxExempt: product?.isTaxExempt,
+            }
+          }),
+          placeOfSupply: selectedCustomer?.placeOfSupply || selectedCustomer?.stateCode,
+          poNumber: undefined,
         })
         setRows((prev) => [created, ...prev])
         setSelectedId(created.id)
@@ -357,7 +378,7 @@ export function Invoices() {
     <div>
       <PageHeader
         title="Invoices"
-        subtitle="Issue invoices, record payments, and follow outstanding balances."
+        subtitle="Professional GST invoicing with PDF, email, configurable tax rules, and FY numbering."
         actions={
           canManageInvoices ? (
             <button className="btn btn-primary" type="button" onClick={openCreate}>
@@ -482,15 +503,34 @@ export function Invoices() {
                 <div><small>Invoice date</small><span>{formatDate(selected.invoiceDate)}</span></div>
                 <div><small>Due date</small><span>{formatDate(selected.dueDate)}</span></div>
                 <div><small>Linked sales order</small><span className="mono">{selected.orderNo || 'Standalone'}</span></div>
+                {selected.billingSourceType ? <div><small>Billing source</small><span>{selected.billingSourceType.replace(/_/g, ' ')} · {selected.billingSourceId}</span></div> : null}
                 <div><small>Payment status</small><span><StatusBadge value={selected.status} /></span></div>
+                <div><small>PO number / date</small><span>{selected.poNumber || '—'}{selected.poDate ? ` · ${formatDate(selected.poDate)}` : ''}</span></div>
+                <div><small>Payment terms</small><span>{selected.paymentTermsText || '—'}</span></div>
+                <div><small>Billing GSTIN</small><span className="mono">{selected.customerGstin || '—'}</span></div>
+                <div><small>Billing contact</small><span>{selected.billingContact?.name || '—'}{selected.billingContact?.email ? ` · ${selected.billingContact.email}` : ''}</span></div>
+                <div><small>Bill-to address</small><span>{selected.billingAddress?.line1 || selected.billingAddress?.city || 'Snapshot on issue'}</span></div>
+                <div><small>Ship-to address</small><span>{selected.shippingAddress?.line1 || selected.shippingAddress?.city || 'Snapshot on issue'}</span></div>
+                {selected.documentType === 'credit_note' ? <div><small>CN approval</small><span>{selected.approvalStatus || '—'}{selected.creditReason ? ` · ${selected.creditReason}` : ''}</span></div> : null}
+                {selected.lockedAt ? <div><small>Locked</small><span>Issued documents cannot be edited or deleted</span></div> : null}
               </div>
               <div className="invoice-amount-summary">
-                <div><small>Subtotal</small><strong>{formatCurrencyPrecise(selected.subtotal)}</strong></div>
+                <div><small>Taxable</small><strong>{formatCurrencyPrecise(selected.taxableAmount ?? selected.subtotal)}</strong></div>
                 <div><small>Tax</small><strong>{formatCurrencyPrecise(selected.taxAmount)}</strong></div>
                 <div><small>Total</small><strong>{formatCurrencyPrecise(selected.totalAmount)}</strong></div>
                 <div><small>Paid</small><strong>{formatCurrencyPrecise(selected.amountPaid)}</strong></div>
                 <div className="invoice-balance"><small>Balance due</small><strong>{formatCurrencyPrecise(selected.balanceDue)}</strong></div>
               </div>
+              <InvoiceProfessionalTools
+                invoice={selected}
+                canManage={canManageInvoices}
+                onNotice={setNotice}
+                onError={setError}
+                onInvoiceCreated={(created) => {
+                  setRows((prev) => [created, ...prev])
+                  setSelectedId(created.id)
+                }}
+              />
               {selected.notes ? (
                 <div className="invoice-note"><small>Notes</small><div>{selected.notes}</div></div>
               ) : null}
@@ -502,32 +542,34 @@ export function Invoices() {
                   <thead>
                     <tr>
                       <th>#</th>
-                      <th>SKU</th>
+                      <th>HSN/SAC</th>
                       <th>Description</th>
                       <th>Qty</th>
-                      <th>Price</th>
+                      <th>Taxable</th>
+                      <th>Tax</th>
                       <th>Total</th>
                     </tr>
                   </thead>
                   <tbody>
                     {linesLoading ? (
                       <tr>
-                        <td colSpan={6}>Loading lines…</td>
+                        <td colSpan={7}>Loading lines…</td>
                       </tr>
                     ) : lines.length ? (
                       lines.map((line) => (
                         <tr key={line.id}>
                           <td>{line.lineNo}</td>
-                          <td className="mono">{line.sku || '—'}</td>
+                          <td className="mono">{line.hsnSac || line.sku || '—'}</td>
                           <td>{line.description || line.productName || '—'}</td>
                           <td>{line.quantity}</td>
-                          <td>{formatCurrencyPrecise(line.unitPrice)}</td>
+                          <td>{formatCurrencyPrecise(line.taxableAmount ?? line.lineTotal)}</td>
+                          <td>{formatCurrencyPrecise((line.cgstAmount || 0) + (line.sgstAmount || 0) + (line.igstAmount || 0) + (line.cessAmount || 0))}</td>
                           <td>{formatCurrencyPrecise(line.lineTotal)}</td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={6}>No line items recorded.</td>
+                        <td colSpan={7}>No line items recorded.</td>
                       </tr>
                     )}
                   </tbody>
@@ -632,7 +674,7 @@ export function Invoices() {
                 }}
               >
                 <option value="standalone">Standalone invoice</option>
-                <option value="from_order" disabled={!billableOrders.length}>Shipped sales order{billableOrders.length ? '' : ' (none available)'}</option>
+                <option value="from_order" disabled={!billableOrders.length}>Sales order with shipped quantities{billableOrders.length ? '' : ' (none available)'}</option>
               </select>
               <small className="muted">
                 {createMode === 'standalone'
@@ -735,7 +777,7 @@ export function Invoices() {
                   </div>)}
                   <div className="invoice-totals-preview">
                     <span>Subtotal <strong>{formatCurrencyPrecise(draftSubtotal)}</strong></span>
-                    <span>Tax (8%) <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
+                    <span>Tax ({gstPreviewRate}%) <strong>{formatCurrencyPrecise(draftTax)}</strong></span>
                     <span>Total <strong>{formatCurrencyPrecise(draftSubtotal + draftTax)}</strong></span>
                   </div>
                 </div>
@@ -748,6 +790,15 @@ export function Invoices() {
           )}
         </Modal>
       )}
+
+      <AdvancedPaymentsPanel
+        customers={customers}
+        invoices={rows}
+        canManage={canManageInvoices}
+        onNotice={setNotice}
+        onError={setError}
+        onPaymentsChanged={() => { void reload() }}
+      />
 
       <Modal
         title={`Record payment${paymentInvoice ? ` · ${paymentInvoice.invoiceNo}` : ''}`}

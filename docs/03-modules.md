@@ -41,14 +41,15 @@ This page explains each main module in simple English.
 - create a draft sales order for an active customer
 - choose warehouse and product lines
 - confirm the order and reserve stock
-- ship the order
+- record one or more partial shipments
 - cancel a draft/confirmed order and release reserved stock
-- create an invoice from a shipped order
+- create multiple invoices for shipped quantities, including partial quantity invoices
 
 **Order statuses commonly used:**
 
 - draft
 - confirmed
+- picking (including partially shipped orders)
 - shipped
 - cancelled
 
@@ -67,10 +68,13 @@ This page explains each main module in simple English.
 **What you can do:**
 
 - create a standalone invoice
-- create an invoice from a shipped sales order
+- create multiple invoices from shipped order quantities
 - issue draft invoices
 - record partial or full payments
 - monitor outstanding and overdue balances
+- review aging by due-date bucket, customer and sales executive
+- configure email reminders, collections and credit override approvals in Accounts Receivable
+- create invoices from approved service requests and active-contract billing milestones
 
 **Invoice statuses:**
 
@@ -86,7 +90,23 @@ This page explains each main module in simple English.
 - Orders (order-to-invoice conversion)
 - Payments table (money received)
 
-## 4. CRM / Customers
+## 4. Accounts Receivable
+
+**Purpose:** Prioritize open balances and coordinate payment collection.
+
+**Main screen:** Accounts Receivable
+
+**What you can do:**
+
+- review Not Due, 1–30, 31–60, 61–90 and Over 90 Days aging
+- compare customer-wise and sales-executive-wise outstanding balances
+- assign collection owners, record promises to pay and schedule follow-up tasks
+- review collection notes and invoice email communication history
+- opt in to configurable email reminder schedules and view reminder attempts
+- configure sales credit blocking and review administrator-approved override requests
+- approve service-request billing and create active-contract billing milestones
+
+## 5. CRM / Customers
 
 **Purpose:** Manage who your customers are and track sales prospects.
 
@@ -119,7 +139,7 @@ Winning a lead does **not** automatically create a customer. A user still create
 - Orders and Invoices use customer accounts
 - Field Service uses customers, assets, and contracts
 
-## 5. Field Service
+## 6. Field Service
 
 **Purpose:** Handle customer service work after products are installed.
 

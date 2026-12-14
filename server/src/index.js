@@ -5,6 +5,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { ping } from './db.js'
 import { router } from './routes.js'
+import { registerPublicInvoiceRoutes } from './invoicing/professionalRoutes.js'
+import { startArReminderScheduler } from './invoicing/arReminders.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.resolve(__dirname, '../../.env') })
@@ -23,6 +25,7 @@ app.get('/', (_req, res) => {
   res.json({ name: 'SPARKSUITE API', database: 'mysql' })
 })
 
+registerPublicInvoiceRoutes(app)
 app.use('/api', router)
 
 app.use((err, _req, res, _next) => {
@@ -47,6 +50,7 @@ async function start() {
     process.exit(1)
   }
 
+  startArReminderScheduler()
   app.listen(port, '127.0.0.1', () => {
     console.log(`SPARKSUITE API listening on http://127.0.0.1:${port}`)
   })

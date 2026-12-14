@@ -447,6 +447,7 @@ table.data td.mono,
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
+.credit-warning { color: var(--danger); font-weight: 600; }
 .badge.info { background: var(--info-soft); color: var(--info); }
 .badge.neutral { background: #eceae4; color: #4b5563; }
 .badge.accent { background: var(--accent-soft); color: var(--accent-strong); }
