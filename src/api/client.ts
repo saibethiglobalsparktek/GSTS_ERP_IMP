@@ -91,6 +91,7 @@ export const api = {
 
   getOrders: () => request<SalesOrder[]>('/orders'),
   getOrderLines: (orderId: string) => request<OrderLine[]>(`/orders/${orderId}/lines`),
+  askOrderAgent: (message: string) => request<{ reply: string; action: 'confirm' | 'ship' | 'cancel' | 'invoice' | null; order?: { id: string; orderNo: string; status: string } }>('/orders/agent', { method: 'POST', body: JSON.stringify({ message }) }),
   createOrder: (body: Record<string, unknown>) =>
     request<SalesOrder>('/orders', { method: 'POST', body: JSON.stringify(body) }),
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Boxes, Plus, Search } from 'lucide-react'
+import { ArrowRight, Boxes, Plus, Search, Send, Sparkles } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -10,6 +10,26 @@ import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import type { Customer, OrderLine, Product, SalesOrder, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { parseOrderCreation, type OrderCreationDraft } from '../utils/orderAssistant'
+
+type AgentActionProposal = {
+  kind: 'action'
+  id: string
+  orderNo: string
+  status: string
+  action: 'confirm' | 'ship' | 'cancel' | 'invoice'
+}
+
+type AgentCreationProposal = {
+  kind: 'create'
+  customerId: string
+  customerName: string
+  warehouse: string
+  requestedDate: string
+  lines: { productId: string; sku: string; productName: string; quantity: number }[]
+}
+
+type AgentProposal = AgentActionProposal | AgentCreationProposal
 
 export function Orders() {
   const { user } = useAuth()
@@ -35,6 +55,11 @@ export function Orders() {
     requestedDate: '',
   })
   const [orderLines, setOrderLines] = useState([{ productId: '', quantity: '1' }])
+  const [agentInput, setAgentInput] = useState('')
+  const [agentBusy, setAgentBusy] = useState(false)
+  const [agentReply, setAgentReply] = useState('I can summarize orders or prepare an order action. Try “show order summary” or “ship SO-1234”.')
+  const [agentProposal, setAgentProposal] = useState<AgentProposal | null>(null)
+  const [agentCreationDraft, setAgentCreationDraft] = useState<OrderCreationDraft | null>(null)
 
   useEffect(() => {
     ;(async () => {
@@ -107,6 +132,9 @@ export function Orders() {
   }, [filtered, selectedId])
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
+  const creationExample = activeCustomers[0] && warehouses[0] && products[0]
+    ? `Create an order for ${activeCustomers[0].name} at ${warehouses[0].code}. Add 2 units of ${products[0].sku}.`
+    : ''
   const [creatingOrder, setCreatingOrder] = useState(false)
 
   async function startNewOrder() {
@@ -184,6 +212,142 @@ export function Orders() {
     }
   }
 
+  async function askAgent() {
+    if (!agentInput.trim() || agentBusy) return
+    setAgentBusy(true)
+    try {
+      const isCreationRequest = /\b(create|make|new)\b.*\b(order|draft)\b/i.test(agentInput)
+      const isCreationFollowUp = Boolean(agentCreationDraft)
+        && !/\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show|find|summary)\b/i.test(agentInput)
+      if ((isCreationRequest || isCreationFollowUp) && !canManageOrders) {
+        setAgentReply('Your signed-in role cannot create sales orders. Ask a sales or ERP administrator user to create one.')
+        setAgentInput('')
+        return
+      }
+      if (isCreationRequest || isCreationFollowUp) {
+        const parsed = parseOrderCreation(
+          agentInput,
+          {
+            customers: activeCustomers,
+            products,
+            warehouses,
+          },
+          isCreationRequest ? undefined : agentCreationDraft ?? undefined,
+        )
+        if (parsed.ambiguousCustomer) {
+          setAgentReply(`I found multiple customers matching that name (${parsed.ambiguousCustomer}). Include the exact customer name.`)
+          setAgentCreationDraft(parsed.draft)
+          setAgentInput('')
+          return
+        }
+        setAgentCreationDraft(parsed.draft)
+        if (parsed.missing.length) {
+          const suggestions = parsed.missing.flatMap((field) => {
+            if (field === 'customer') {
+              const names = activeCustomers.slice(0, 6).map((customer) => customer.name)
+              return [names.length
+                ? `Active customers in this ERP: ${names.join(', ')}${activeCustomers.length > names.length ? `, and ${activeCustomers.length - names.length} more` : ''}.`
+                : 'There are no active customers available for new orders.']
+            }
+            if (field === 'warehouse') {
+              const codes = warehouses.slice(0, 6).map((warehouse) => warehouse.code)
+              return [codes.length
+                ? `Available warehouses: ${codes.join(', ')}${warehouses.length > codes.length ? `, and ${warehouses.length - codes.length} more` : ''}.`
+                : 'There are no active warehouses available.']
+            }
+            if (field === 'product quantities') {
+              const items = products.slice(0, 6).map((product) => `${product.sku} (${product.name})`)
+              return [items.length
+                ? `Orderable products: ${items.join(', ')}${products.length > items.length ? `, and ${products.length - items.length} more` : ''}. Include a quantity and product SKU or exact name.`
+                : 'There are no orderable stock products available.']
+            }
+            return []
+          })
+          setAgentReply(`I couldn't match ${parsed.missing.join(', ')} from your request to the current ERP data. Please provide the missing details.${suggestions.length ? ` ${suggestions.join(' ')}` : ''}`)
+          setAgentInput('')
+          return
+        }
+        const customer = activeCustomers.find((row) => row.id === parsed.draft.customerId)
+        const proposalLines = parsed.draft.lines.map((line) => {
+          const product = products.find((row) => row.id === line.productId)
+          return {
+            productId: line.productId,
+            sku: product?.sku ?? '',
+            productName: product?.name ?? '',
+            quantity: line.quantity,
+          }
+        })
+        setAgentProposal({
+          kind: 'create',
+          customerId: parsed.draft.customerId,
+          customerName: customer?.name ?? '',
+          warehouse: parsed.draft.warehouse,
+          requestedDate: parsed.draft.requestedDate,
+          lines: proposalLines,
+        })
+        setAgentReply('I found all required details. Review the draft below, then choose Run create draft.')
+        setAgentInput('')
+        return
+      }
+      setAgentCreationDraft(null)
+      const asksForOrderAction = /\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show)\b/i.test(agentInput)
+      const hasOrderReference = /\bSO-[A-Z0-9-]+\b/i.test(agentInput)
+      const message = asksForOrderAction && !hasOrderReference && selectedId && selected
+        ? `${agentInput} for order ${selected.orderNo}`
+        : agentInput
+      const result = await api.askOrderAgent(message)
+      setAgentReply(result.reply)
+      if (result.action && result.order) setAgentProposal({ kind: 'action', ...result.order, action: result.action })
+      setAgentInput('')
+    } catch (err) {
+      setAgentReply(err instanceof Error ? err.message : 'The order assistant could not process that request.')
+    } finally { setAgentBusy(false) }
+  }
+
+  async function runAgentAction() {
+    if (!agentProposal || agentBusy) return
+    const proposal = agentProposal
+    setAgentBusy(true)
+    try {
+      if (proposal.kind === 'create') {
+        const created = await api.createOrder({
+          customerId: proposal.customerId,
+          warehouse: proposal.warehouse,
+          requestedDate: proposal.requestedDate,
+          lines: proposal.lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
+        })
+        setOrders((rows) => [created, ...rows])
+        setSelectedId(created.id)
+        setAgentCreationDraft(null)
+        setAgentReply(`Draft ${created.orderNo} created for ${proposal.customerName}.`)
+        setAgentProposal(null)
+      } else if (proposal.action === 'confirm') {
+        const updated = await api.confirmOrder(proposal.id)
+        setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
+        setAgentReply(`${updated.orderNo} confirmed and stock reserved.`)
+        setAgentProposal(null)
+      } else if (proposal.action === 'ship') {
+        const updated = await api.shipOrder(proposal.id)
+        setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
+        setAgentReply(`${updated.orderNo} shipped.`)
+        setAgentProposal(null)
+      } else if (proposal.action === 'cancel') {
+        const updated = await api.cancelOrder(proposal.id)
+        setOrders((rows) => rows.map((order) => order.id === updated.id ? updated : order))
+        setAgentReply(`${updated.orderNo} cancelled and any remaining reservation released.`)
+        setAgentProposal(null)
+      } else {
+        const invoice = await api.invoiceOrder(proposal.id)
+        if (invoice.orderNo) setInvoicedOrderNos((numbers) => [...numbers, invoice.orderNo!])
+        setAgentReply(`Invoice ${invoice.invoiceNo} created for ${proposal.orderNo}.`)
+        setAgentProposal(null)
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'The backend did not confirm the action.'
+      setAgentReply(`The backend blocked this action: ${reason} Review the order and choose a valid next step.`)
+    } finally { setAgentBusy(false) }
+  }
+
   return (
     <div>
       <PageHeader
@@ -204,6 +368,32 @@ export function Orders() {
         </div>
         <div className="crm-pipeline" aria-label="Draft, fulfillment, shipment, invoice">
         <span>Draft</span><ArrowRight size={14} /><span>Fulfill</span><ArrowRight size={14} /><span>Ship</span><ArrowRight size={14} /><span className="crm-outcomes">Invoice</span>
+        </div>
+      </section>
+
+      <section className="panel order-agent" aria-label="Order assistant">
+        <div className="order-agent-heading"><span className="order-agent-icon"><Sparkles size={17} /></span><div><strong>Order assistant</strong><small>Runs on your ERP backend and order data</small></div></div>
+        <p role="status">{agentReply}</p>
+        {agentProposal && <div className="order-agent-proposal">
+          {agentProposal.kind === 'action' ? (
+            <span>Intended action: <strong>{agentProposal.action}</strong> · Order <strong>{agentProposal.orderNo}</strong> · Current status: <strong>{agentProposal.status}</strong></span>
+          ) : (
+            <div className="order-agent-review">
+              <strong>Review draft creation</strong>
+              <span>{agentProposal.customerName} · {agentProposal.warehouse} · Requested {formatDate(agentProposal.requestedDate)}</span>
+              <span>{agentProposal.lines.map((line) => `${line.quantity} × ${line.sku} (${line.productName})`).join(', ')}</span>
+            </div>
+          )}
+          {(agentProposal.kind === 'create'
+            ? canManageOrders
+            : agentProposal.action === 'invoice'
+              ? user.role === 'admin' || user.role === 'finance'
+              : canManageOrders) && <button type="button" className="btn btn-primary" disabled={agentBusy} onClick={() => void runAgentAction()}>{agentBusy ? 'Working…' : agentProposal.kind === 'create' ? 'Run create draft' : `Run ${agentProposal.action}`}</button>}
+        </div>}
+        <form className="order-agent-form" onSubmit={(event) => { event.preventDefault(); void askAgent() }}><input aria-label="Ask order assistant" value={agentInput} onChange={(event) => setAgentInput(event.target.value)} placeholder="Ask about orders or enter an order action…" /><button className="btn btn-primary" type="submit" disabled={agentBusy || !agentInput.trim()}><Send size={15} />{agentBusy ? 'Thinking…' : 'Ask'}</button></form>
+        <div className="order-agent-prompt-help">
+          <small>For a new draft, include a customer, warehouse, product quantity, and requested date. Use names and codes from your ERP.</small>
+          {canManageOrders && creationExample && <button className="order-agent-example" type="button" onClick={() => setAgentInput(creationExample)}>Use example with current catalog</button>}
         </div>
       </section>
 

@@ -88,8 +88,10 @@ export function authorize(req, res, next) {
           : path === '/purchase-orders' && method === 'POST' && role === 'inventory'
   }
   else if (path.startsWith('/orders')) {
+    const agent = path === '/orders/agent'
     const invoiceFromOrder = /^\/orders\/[^/]+\/invoice$/.test(path)
-    allowed = role === 'sales'
+    allowed = (agent && method === 'POST' && ['sales', 'finance', 'inventory'].includes(role))
+      || role === 'sales'
       || (invoiceFromOrder && role === 'finance' && method === 'POST')
       || (read && ['finance', 'inventory'].includes(role))
   }

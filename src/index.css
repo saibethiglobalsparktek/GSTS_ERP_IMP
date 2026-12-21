@@ -1091,6 +1091,21 @@ select option:hover { color: var(--accent-strong); background: var(--accent-soft
 .order-workspace .panel-header h2 { margin-right: auto; }
 .order-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .45rem; }
 .order-actions .btn { flex: 0 1 auto; }
+.order-agent { margin: 1rem 0; padding: 1rem; }
+.order-agent-heading { display: flex; align-items: center; gap: .65rem; }
+.order-agent-heading > div { display: grid; gap: .15rem; }
+.order-agent-heading small { color: var(--muted); }
+.order-agent-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .65rem; color: var(--accent-strong, #176b58); background: rgba(31, 128, 103, .11); }
+.order-agent > p { margin: .75rem 0; color: var(--text); }
+.order-agent-form, .order-agent-proposal { display: flex; align-items: center; gap: .6rem; }
+.order-agent-form input { flex: 1; min-width: 0; }
+.order-agent-proposal { justify-content: space-between; margin: 0 0 .7rem; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: .6rem; }
+.order-agent-review { display: grid; gap: .25rem; }
+.order-agent-review span { color: var(--muted); }
+.order-agent-prompt-help { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .55rem; color: var(--muted); }
+.order-agent-prompt-help small { line-height: 1.4; }
+.order-agent-example { padding: 0; border: 0; color: var(--accent-strong, #176b58); background: transparent; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+@media (max-width: 600px) { .order-agent-form { align-items: stretch; flex-direction: column; } }
 .order-detail-body { gap: .45rem; }
 .order-items { min-width: 0; }
 .order-items h3 { margin: .55rem 1.05rem .45rem; font-size: .8rem; }

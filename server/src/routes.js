@@ -792,6 +792,74 @@ router.get(
   }),
 )
 
+// Local, deterministic order assistant. It reads only this organization's ERP data;
+// proposed mutations are returned to the client for an explicit user click and then
+// use the existing order endpoints and their transactional business rules.
+router.post('/orders/agent', asyncHandler(async (req, res) => {
+  const message = String(req.body?.message || '').trim().slice(0, 500)
+  if (!message) throw Object.assign(new Error('Enter an order request'), { status: 400 })
+  const rows = await query(
+    `SELECT o.*,c.name AS customer_name FROM sales_orders o
+     JOIN customers c ON c.id=o.customer_id WHERE o.org_id=:org
+     ORDER BY o.order_date DESC,o.order_no DESC`, { org: req.user.org },
+  )
+  const orders = rows.map(mapOrder)
+  const text = message.toLowerCase()
+  const orderRef = message.match(/\bSO-[A-Z0-9-]+\b/i)?.[0]
+  const customerHint = text.match(/(?:for|of|from)\s+([\w .'-]+?)(?:\s+(?:order|orders|to|status|please)|$)/)?.[1]?.trim()
+  const candidates = orderRef
+    ? orders.filter((order) => order.orderNo.toLowerCase() === orderRef.toLowerCase())
+    : customerHint ? orders.filter((order) => order.customerName.toLowerCase().includes(customerHint)) : []
+  const action = /\b(cancel|void|remove)\b/.test(text) ? 'cancel'
+    : /\b(ship|dispatch|send|deliver)\b/.test(text) ? 'ship'
+      : /\b(confirm|reserve|approve)\b/.test(text) ? 'confirm'
+        : /\b(invoice|bill)\b/.test(text) ? 'invoice' : null
+  if (action && candidates.length === 1) {
+    const order = candidates[0]
+    const roleCanRun = action === 'invoice'
+      ? ['finance', 'admin'].includes(req.user.role)
+      : ['sales', 'admin'].includes(req.user.role)
+    if (!roleCanRun) {
+      const requiredRole = action === 'invoice' ? 'finance' : 'sales'
+      return res.json({
+        reply: `Your signed-in role cannot ${action} this order. Ask a ${requiredRole} user or ERP administrator to perform it.`,
+        action: null,
+      })
+    }
+    const eligible = action === 'confirm' ? order.status === 'draft'
+      : action === 'ship' ? ['confirmed', 'picking'].includes(order.status)
+        : action === 'cancel' ? ['draft', 'confirmed', 'picking'].includes(order.status)
+      : ['shipped', 'delivered'].includes(order.status)
+    const actionLabel = { confirm: 'confirmed', ship: 'shipped', cancel: 'cancelled', invoice: 'invoiced' }[action]
+    return res.json({ reply: eligible
+      ? `I found ${order.orderNo} for ${order.customerName} (${order.status}). I can ${action === 'invoice' ? 'create an invoice for it' : `${action} it`}; please review and choose the action below.`
+      : `${order.orderNo} is currently ${order.status}, so it cannot be ${actionLabel} using the order workflow.`,
+      order: { id: order.id, orderNo: order.orderNo, status: order.status }, action: eligible ? action : null })
+  }
+  if (action && candidates.length > 1) return res.json({ reply: `I found ${candidates.length} matching orders. Include the exact order number (for example ${candidates[0].orderNo}) so I can target the right one.`, action: null })
+  if (action) return res.json({ reply: 'I could not identify one matching order. Include its order number, such as SO-1001, or the customer name.', action: null })
+  if (candidates.length === 1) {
+    const order = candidates[0]
+    return res.json({ reply: `${order.orderNo} for ${order.customerName} is ${order.status}. Total: ${Number(order.totalAmount).toFixed(2)}; warehouse: ${order.warehouse}.`, order: { id: order.id, orderNo: order.orderNo, status: order.status }, action: null })
+  }
+  if (candidates.length > 1) return res.json({ reply: `I found ${candidates.length} orders matching that customer: ${candidates.slice(0, 8).map((order) => `${order.orderNo} (${order.status})`).join(', ')}. Include an order number to target one.`, action: null })
+  const active = orders.filter((order) => ['draft', 'confirmed', 'picking', 'shipped'].includes(order.status))
+  const drafts = orders.filter((order) => order.status === 'draft').length
+  const shipping = orders.filter((order) => ['confirmed', 'picking'].includes(order.status)).length
+  if (/\b(help|what can|commands)\b/.test(text)) return res.json({ reply: 'I can summarize the order queue and help confirm, ship, cancel, or invoice a specific order. Try “show order summary” or “ship SO-1234”.', action: null })
+  if (/\b(draft orders|orders.*draft)\b/.test(text)) {
+    const draftOrders = orders.filter((order) => order.status === 'draft')
+    return res.json({
+      reply: draftOrders.length
+        ? `Draft orders: ${draftOrders.slice(0, 8).map((order) => `${order.orderNo} for ${order.customerName}`).join(', ')}.`
+        : 'There are no draft orders.',
+      action: null,
+    })
+  }
+  if (/\b(summary|overview|all orders|show orders)\b/.test(text)) return res.json({ reply: `There are ${orders.length} orders total: ${active.length} active, ${drafts} drafts, and ${shipping} ready for shipment. Ask about an order number or request an action, for example “confirm SO-1234”.`, action: null })
+  return res.json({ reply: 'I can find an order, show a summary or draft orders, and prepare confirm, ship, cancel, or invoice actions. Try “show draft orders” or “ship SO-1234”.', action: null })
+}))
+
 router.post('/orders/:id/invoice', asyncHandler(async (req, res) => {
   const invoiceId = uuid()
   await inTransaction(async (connection) => {
