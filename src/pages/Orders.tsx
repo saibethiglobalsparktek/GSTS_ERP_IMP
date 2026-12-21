@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Boxes, Plus, Search, Send, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Boxes, Mic, MicOff, Plus, Search, Send, Sparkles } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -31,6 +31,38 @@ type AgentCreationProposal = {
 
 type AgentProposal = AgentActionProposal | AgentCreationProposal
 
+interface SpeechResult {
+  isFinal: boolean
+  0: { transcript: string }
+}
+
+interface SpeechRecognitionEventLike extends Event {
+  results: ArrayLike<SpeechResult>
+}
+
+interface SpeechRecognitionErrorEventLike extends Event {
+  error: string
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null
+  onend: (() => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition
+
+interface VoiceWindow extends Window {
+  SpeechRecognition?: SpeechRecognitionConstructor
+  webkitSpeechRecognition?: SpeechRecognitionConstructor
+}
+
 export function Orders() {
   const { user } = useAuth()
   const canManageOrders = user.role === 'admin' || user.role === 'sales'
@@ -60,6 +92,15 @@ export function Orders() {
   const [agentReply, setAgentReply] = useState('I can summarize orders or prepare an order action. Try “show order summary” or “ship SO-1234”.')
   const [agentProposal, setAgentProposal] = useState<AgentProposal | null>(null)
   const [agentCreationDraft, setAgentCreationDraft] = useState<OrderCreationDraft | null>(null)
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceSupported, setVoiceSupported] = useState(false)
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
+
+  useEffect(() => {
+    const voiceWindow = window as VoiceWindow
+    setVoiceSupported(Boolean(voiceWindow.SpeechRecognition || voiceWindow.webkitSpeechRecognition))
+    return () => recognitionRef.current?.abort()
+  }, [])
 
   useEffect(() => {
     ;(async () => {
@@ -212,13 +253,14 @@ export function Orders() {
     }
   }
 
-  async function askAgent() {
-    if (!agentInput.trim() || agentBusy) return
+  async function askAgent(messageText = agentInput) {
+    const inputText = messageText.trim()
+    if (!inputText || agentBusy) return
     setAgentBusy(true)
     try {
-      const isCreationRequest = /\b(create|make|new)\b.*\b(order|draft)\b/i.test(agentInput)
+      const isCreationRequest = /\b(create|make|new)\b.*\b(order|draft)\b/i.test(inputText)
       const isCreationFollowUp = Boolean(agentCreationDraft)
-        && !/\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show|find|summary)\b/i.test(agentInput)
+        && !/\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show|find|summary)\b/i.test(inputText)
       if ((isCreationRequest || isCreationFollowUp) && !canManageOrders) {
         setAgentReply('Your signed-in role cannot create sales orders. Ask a sales or ERP administrator user to create one.')
         setAgentInput('')
@@ -226,7 +268,7 @@ export function Orders() {
       }
       if (isCreationRequest || isCreationFollowUp) {
         const parsed = parseOrderCreation(
-          agentInput,
+          inputText,
           {
             customers: activeCustomers,
             products,
@@ -290,11 +332,11 @@ export function Orders() {
         return
       }
       setAgentCreationDraft(null)
-      const asksForOrderAction = /\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show)\b/i.test(agentInput)
-      const hasOrderReference = /\bSO-[A-Z0-9-]+\b/i.test(agentInput)
+      const asksForOrderAction = /\b(confirm|reserve|ship|dispatch|cancel|void|invoice|bill|status|details|open|show)\b/i.test(inputText)
+      const hasOrderReference = /\bSO-[A-Z0-9-]+\b/i.test(inputText)
       const message = asksForOrderAction && !hasOrderReference && selectedId && selected
-        ? `${agentInput} for order ${selected.orderNo}`
-        : agentInput
+        ? `${inputText} for order ${selected.orderNo}`
+        : inputText
       const result = await api.askOrderAgent(message)
       setAgentReply(result.reply)
       if (result.action && result.order) setAgentProposal({ kind: 'action', ...result.order, action: result.action })
@@ -302,6 +344,56 @@ export function Orders() {
     } catch (err) {
       setAgentReply(err instanceof Error ? err.message : 'The order assistant could not process that request.')
     } finally { setAgentBusy(false) }
+  }
+
+  function toggleVoiceCommand() {
+    if (voiceListening) {
+      recognitionRef.current?.stop()
+      return
+    }
+    const voiceWindow = window as VoiceWindow
+    const Recognition = voiceWindow.SpeechRecognition || voiceWindow.webkitSpeechRecognition
+    if (!Recognition) {
+      setAgentReply('Voice commands are not supported by this browser. Type your order request instead.')
+      return
+    }
+    const recognition = new Recognition()
+    recognition.continuous = false
+    recognition.interimResults = true
+    recognition.lang = 'en-US'
+    recognition.onresult = (event) => {
+      let finalTranscript = ''
+      let interimTranscript = ''
+      for (let index = 0; index < event.results.length; index += 1) {
+        const result = event.results[index]
+        if (result.isFinal) finalTranscript += result[0].transcript
+        else interimTranscript += result[0].transcript
+      }
+      const transcript = (finalTranscript || interimTranscript).trim()
+      setAgentInput(transcript)
+      if (finalTranscript.trim()) {
+        recognition.stop()
+        void askAgent(finalTranscript.trim())
+      }
+    }
+    recognition.onerror = (event) => {
+      const message = event.error === 'not-allowed'
+        ? 'Microphone access was denied. Allow microphone permission or type the request.'
+        : event.error === 'no-speech'
+          ? 'No voice was detected. Try again or type the request.'
+          : 'Voice recognition was unavailable. Type the request instead.'
+      setAgentReply(message)
+    }
+    recognition.onend = () => setVoiceListening(false)
+    recognitionRef.current = recognition
+    setVoiceListening(true)
+    setAgentReply('Listening… Say a command such as “create order” or “ship order”.')
+    try {
+      recognition.start()
+    } catch {
+      setVoiceListening(false)
+      setAgentReply('Voice recognition could not start. Type the request instead.')
+    }
   }
 
   async function runAgentAction() {
@@ -390,7 +482,14 @@ export function Orders() {
               ? user.role === 'admin' || user.role === 'finance'
               : canManageOrders) && <button type="button" className="btn btn-primary" disabled={agentBusy} onClick={() => void runAgentAction()}>{agentBusy ? 'Working…' : agentProposal.kind === 'create' ? 'Run create draft' : `Run ${agentProposal.action}`}</button>}
         </div>}
-        <form className="order-agent-form" onSubmit={(event) => { event.preventDefault(); void askAgent() }}><input aria-label="Ask order assistant" value={agentInput} onChange={(event) => setAgentInput(event.target.value)} placeholder="Ask about orders or enter an order action…" /><button className="btn btn-primary" type="submit" disabled={agentBusy || !agentInput.trim()}><Send size={15} />{agentBusy ? 'Thinking…' : 'Ask'}</button></form>
+        <form className="order-agent-form" onSubmit={(event) => { event.preventDefault(); void askAgent() }}>
+          <input aria-label="Ask order assistant" value={agentInput} onChange={(event) => setAgentInput(event.target.value)} placeholder="Ask about orders or enter an order action…" />
+          <button className="btn btn-secondary order-agent-mic" type="button" disabled={agentBusy} onClick={toggleVoiceCommand} aria-label={voiceListening ? 'Stop voice command' : 'Start voice command'} title={voiceSupported ? 'Voice command' : 'Voice commands are not supported by this browser'}>
+            {voiceListening ? <MicOff size={16} /> : <Mic size={16} />}
+            {voiceListening ? 'Stop' : 'Voice'}
+          </button>
+          <button className="btn btn-primary" type="submit" disabled={agentBusy || !agentInput.trim()}><Send size={15} />{agentBusy ? 'Thinking…' : 'Ask'}</button>
+        </form>
         <div className="order-agent-prompt-help">
           <small>For a new draft, include a customer, warehouse, product quantity, and requested date. Use names and codes from your ERP.</small>
           {canManageOrders && creationExample && <button className="order-agent-example" type="button" onClick={() => setAgentInput(creationExample)}>Use example with current catalog</button>}

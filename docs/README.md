@@ -16,6 +16,7 @@ Use these documents to understand what the system does, how the modules connect,
 | [06-database.md](./06-database.md) | Database tables, relationships, and ER diagram |
 | [07-roles-and-security.md](./07-roles-and-security.md) | Login roles and what each role can do |
 | [08-known-gaps.md](./08-known-gaps.md) | Missing or incomplete features for later |
+| [order-management-agent-guide.md](./order-management-agent-guide.md) | Order Assistant architecture, typed/voice commands, review gates, and verification |
 
 ## Recommended reading order
 
@@ -27,6 +28,7 @@ Use these documents to understand what the system does, how the modules connect,
 6. Database
 7. Roles and security
 8. Known gaps
+9. Order Assistant guide
 
 ## Quick start reminder
 
