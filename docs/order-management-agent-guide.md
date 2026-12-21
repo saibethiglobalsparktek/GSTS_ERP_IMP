@@ -88,7 +88,7 @@ The parser:
 - Parses multiple product quantities in one message, for example `3 units of SKU-123; 2 units of SKU-456`.
 - Supports quantity formats including `3 units of SKU-123`, `SKU-123 x 3`, and `SKU-123: 3`.
 
-The parser is pattern-based. It does not infer arbitrary synonyms or learn from user conversations. Users can select an in-page catalog example; that example is constructed from the loaded catalog.
+The parser is pattern-based. It does not infer arbitrary synonyms or learn from user conversations. The **Use working example** button fills the tested catalog prompt shown below; if these catalog records change, replace them with valid values from your ERP.
 
 ## Authorization and data integrity
 
@@ -140,6 +140,8 @@ Typed or spoken:
 
 ```text
 Create an order for Acme with 3 units of SKU-123 at WH-WEST, requested date 2026-12-25
+
+Create an order for Cascade Healthcare at WH-WEST. Add 3 units of CTRL-001. Requested date 2026-12-25.
 ```
 
 For a multi-turn request:

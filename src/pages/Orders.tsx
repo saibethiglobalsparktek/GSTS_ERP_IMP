@@ -173,9 +173,7 @@ export function Orders() {
   }, [filtered, selectedId])
   const activeCustomers = customers.filter((customer) => customer.status === 'active')
   const selectedCustomer = activeCustomers.find((customer) => customer.id === form.customerId)
-  const creationExample = activeCustomers[0] && warehouses[0] && products[0]
-    ? `Create an order for ${activeCustomers[0].name} at ${warehouses[0].code}. Add 2 units of ${products[0].sku}.`
-    : ''
+  const creationExample = 'Create an order for Cascade Healthcare at WH-WEST. Add 3 units of CTRL-001. Requested date 2026-12-25.'
   const [creatingOrder, setCreatingOrder] = useState(false)
 
   async function startNewOrder() {
@@ -492,7 +490,7 @@ export function Orders() {
         </form>
         <div className="order-agent-prompt-help">
           <small>For a new draft, include a customer, warehouse, product quantity, and requested date. Use names and codes from your ERP.</small>
-          {canManageOrders && creationExample && <button className="order-agent-example" type="button" onClick={() => setAgentInput(creationExample)}>Use example with current catalog</button>}
+          {canManageOrders && <button className="order-agent-example" type="button" onClick={() => setAgentInput(creationExample)}>Use working example</button>}
         </div>
       </section>
 
