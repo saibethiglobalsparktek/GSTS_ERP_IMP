@@ -10,6 +10,7 @@ import type { Customer, ServiceContract } from '../types'
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Contracts() {
   const { user } = useAuth()
@@ -25,6 +26,7 @@ export function Contracts() {
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('contracts', () => setOpen(true))
   const [form, setForm] = useState({
     customerId: '',
     name: '',

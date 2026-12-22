@@ -10,6 +10,7 @@ import type { Customer, Invoice, InvoiceLine, InvoicePayment, Product, SalesOrde
 import { dateInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 type CreateMode = 'standalone' | 'from_order'
 
@@ -30,6 +31,7 @@ export function Invoices() {
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('invoices', () => { setEditing(false); setOpen(true) })
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [createMode, setCreateMode] = useState<CreateMode>('standalone')

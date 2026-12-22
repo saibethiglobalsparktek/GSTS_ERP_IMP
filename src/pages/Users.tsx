@@ -5,10 +5,12 @@ import { Modal } from '../components/ui/Modal'
 import type { ErpUser } from '../types'
 import { roleLabels } from '../auth/roles'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Users() {
   const [users, setUsers] = useState<ErpUser[]>([])
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('users', () => setOpen(true))
   const setError = useToastMessage('error')
   const [form, setForm] = useState({ name: '', email: '', role: 'sales', password: '' })
   async function load() {

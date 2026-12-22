@@ -9,6 +9,7 @@ import type { PurchaseOrder, PurchaseOrderLine, VendorInvoice } from '../types'
 import { formatCurrencyPrecise, formatDate } from '../utils/format'
 import { dateInputValue } from '../utils/dateInput'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Payables() {
   const [invoices, setInvoices] = useState<VendorInvoice[]>([])
@@ -23,6 +24,7 @@ export function Payables() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
+  useAgentCreateRequest('payables', () => setCreateOpen(true))
   const [saving, setSaving] = useState(false)
   const [paymentInvoice, setPaymentInvoice] = useState<VendorInvoice | null>(null)
   const [paymentError, setPaymentError] = useState('')

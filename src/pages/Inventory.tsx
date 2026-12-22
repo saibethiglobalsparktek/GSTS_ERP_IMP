@@ -12,6 +12,7 @@ import { formatCurrencyPrecise } from '../utils/format'
 import type { InventoryTransaction, Product, Warehouse } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Inventory() {
   const { user } = useAuth()
@@ -26,6 +27,7 @@ export function Inventory() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [warehouseFilter, setWarehouseFilter] = useState('all')
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('inventory', () => setOpen(true))
   const setAlertMessage = useToastMessage('error')
   const [adjustmentOpen, setAdjustmentOpen] = useState(false)
   const [saving, setSaving] = useState(false)

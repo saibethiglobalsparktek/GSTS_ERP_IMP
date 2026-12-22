@@ -9,6 +9,7 @@ import type { Product, PurchaseOrder, PurchaseOrderLine, Vendor, Warehouse } fro
 import { useAuth } from '../auth/AuthGate'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Purchasing() {
   const { user } = useAuth()
@@ -23,6 +24,7 @@ export function Purchasing() {
   const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({})
   const [selectedId, setSelectedId] = useState('')
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('purchasing', () => setOpen(true))
   const [vendorOpen, setVendorOpen] = useState(false)
   const setError = useToastMessage('error')
   const [form, setForm] = useState({ vendorId: '', productId: '', quantity: '1', expectedDate: '', warehouse: '' })

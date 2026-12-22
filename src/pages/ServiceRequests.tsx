@@ -10,6 +10,7 @@ import type { Asset, Customer, ServiceRequest } from '../types'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function ServiceRequests() {
   const { user } = useAuth()
@@ -23,6 +24,7 @@ export function ServiceRequests() {
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('service-requests', () => setOpen(true))
   const [form, setForm] = useState({
     customerId: '',
     assetTag: '',

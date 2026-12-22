@@ -9,6 +9,7 @@ import { formatCurrency } from '../utils/format'
 import type { Customer } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Customers() {
   const { user } = useAuth()
@@ -19,6 +20,7 @@ export function Customers() {
   const [status, setStatus] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('customers', () => { setEditing(false); setForm(emptyForm()); setOpen(true) })
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({
     name: '',

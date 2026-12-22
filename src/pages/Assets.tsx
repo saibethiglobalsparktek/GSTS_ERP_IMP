@@ -9,6 +9,7 @@ import { formatDate } from '../utils/format'
 import type { Asset, Customer, Product } from '../types'
 import { useAuth } from '../auth/AuthGate'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function Assets() {
   const { user } = useAuth()
@@ -20,6 +21,7 @@ export function Assets() {
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState('all')
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('assets', () => setOpen(true))
   const [form, setForm] = useState({
     customerId: '',
     productId: '',

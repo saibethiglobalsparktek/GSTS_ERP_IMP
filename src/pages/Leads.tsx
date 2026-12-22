@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import type { Lead, LeadHistory } from '../types'
 import { formatIndiaDateTime, indiaDateTimeInputValue, indiaInputToUtcDateTime, isIndiaDateTimePast } from '../utils/format'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 const emptyForm = { name: '', company: '', email: '', phone: '', source: '', followUpAt: '' }
 const statuses: Lead['status'][] = ['new', 'contacted', 'qualified', 'unqualified', 'won', 'lost']
@@ -22,6 +23,7 @@ export function Leads() {
   const [selected, setSelected] = useState<Lead | null>(null)
   const [history, setHistory] = useState<LeadHistory | null>(null)
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('leads', startCreate)
   const [editing, setEditing] = useState<Lead | null>(null)
   const [form, setForm] = useState(emptyForm)
   const setError = useToastMessage('error')

@@ -11,6 +11,7 @@ import { dateTimeInputValue } from '../utils/dateInput'
 import { useAuth } from '../auth/AuthGate'
 import { useSearchParams } from 'react-router-dom'
 import { useToastMessage } from '../components/ui/ToastProvider'
+import { useAgentCreateRequest } from '../hooks/useAgentCreateRequest'
 
 export function FieldServices() {
   const { user } = useAuth()
@@ -24,6 +25,7 @@ export function FieldServices() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [open, setOpen] = useState(false)
+  useAgentCreateRequest('field-services', () => setOpen(true))
   const [partOrder, setPartOrder] = useState<FieldWorkOrder | null>(null)
   const [partForm, setPartForm] = useState({ productId: '', quantity: '1' })
   const [form, setForm] = useState({
